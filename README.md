@@ -51,3 +51,7 @@ Put all the files in this folder on any web host. With GitHub Pages: fork this r
 ## Other people's work used here
 
 [Dexie.js](https://dexie.org) (Apache-2.0), [SheetJS Community Edition](https://sheetjs.com) (Apache-2.0), [jsPDF](https://github.com/parallax/jsPDF) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [Tabler Icons](https://tabler.io/icons) (MIT), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), and the [Arimo](https://github.com/googlefonts/arimo) font (SIL Open Font License, see `third-party/arimo-font.txt`).
+
+## Licence
+
+Kanakku Pillai is free to use, change and share under the [MIT licence](LICENSE).
