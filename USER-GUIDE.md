@@ -1,0 +1,69 @@
+# Kanakku Pillai: user guide
+
+## 1. First day
+
+1. **Choose the financial year.** Each year keeps its own records. The **FY** button at the top changes the year.
+2. **Fill in Settings** (**More > Settings**): business name, GSTIN, address, state. Add your logo, bank details and UPI ID if you want them on bills. Press **Save Settings**.
+   - Your **state** matters. A customer in the same state is charged CGST + SGST, and one in another state is charged IGST.
+3. **Set your bill numbers** in Settings under **Document Numbering**, if you are continuing an old series.
+4. **Add items** in **Inventory > Sales Items**: name, price, GST rate, HSN, opening stock. For barcode billing, put the barcode number in the item's SKU.
+5. **Add customers** in **Sales > Customers**.
+
+If you already have lists in Excel or Tally, use **More > Data Import & Export** instead of typing them.
+
+## 2. Make a bill
+
+**At the counter:** open **Sales > POS Billing (fast)**.
+1. Scan the barcode, or type the item name and press Enter. `3*rice` adds 3.
+2. For a known customer, type their phone or name. Leave it empty for a walk-in customer.
+3. Choose Cash, UPI, Card or Split, then press **Save and print** (F9).
+   - For UPI, a QR code is shown. The app cannot see your bank, so check that the money has arrived before you confirm.
+
+**A full invoice:** open **Sales > Invoices > New**, choose the customer, add the items and save. Then use **Print**, **Save PDF** or **Share PDF**.
+
+**Quotation or order first:** make a Quotation or Sales Order, then convert it to an invoice or delivery challan from its list. Stock goes out only once.
+
+## 3. Money received and paid
+
+- **Sales > Payments Received:** record money from customers against their invoices.
+- **Purchase > Payments Made:** record money paid to vendors against their bills.
+- **Expenses:** record rent, salary, transport and other costs.
+
+## 4. Purchases and stock
+
+- **Purchase > Bills** records what you bought. **GRN** records goods that arrived.
+- **Inventory > Processing / Packing** turns raw material into finished items, with cost and a batch code.
+- **Inventory > Inventory Adj.** corrects stock after a count, damage or loss.
+
+## 5. Reports and GST
+
+- Open **Reports**, choose a report and the dates, then print it or press **Excel**.
+- The GST sales working sheet for GSTR-1 is in **More > Data Import & Export**.
+- Check the figures with your accountant before you file.
+
+## 6. Loyalty points (optional)
+
+Open **Sales > Loyalty Points**, tick **Loyalty programme is on**, set the percentage and press **Save rules**. One point is worth ₹1 off a later bill.
+
+## 7. Backup: the most important habit
+
+Your records live only in this browser, on this device.
+
+- **Take a backup:** **More > Data Import & Export > Download backup**. Do it every working day, and copy the file to a pen drive or your own cloud drive. Each backup holds one financial year.
+- **Restore:** use **Restore from backup** in the same place. It replaces everything in the open year.
+- **Move to a new phone or computer:** download a backup on the old one, open the app on the new one, and restore it.
+- Do not use a private / incognito window. Its data is deleted when you close it.
+- Do not use "clear browsing data" for this site without a backup.
+
+## 8. Use it like an app
+
+- **Android / computer (Chrome, Edge):** open the browser menu and choose **Install app** or **Add to Home screen**.
+- **iPhone / iPad (Safari):** Share, then **Add to Home Screen**.
+
+## Common questions
+
+**My records are missing.** Check the **FY** button first; you may be in another year. Check too that you are in the same browser and on the same device as before.
+
+**Can two people use the same data?** No. This version has no sync between devices.
+
+**The bill shows IGST but should show CGST + SGST.** Check the state in Settings and the customer's Place of Supply.

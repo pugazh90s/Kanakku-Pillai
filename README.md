@@ -1,1 +1,51 @@
-# Kanakku-Pullai
+# Kanakku Pillai
+
+A free billing, GST, stock and accounts app for small businesses in India. It is one web page: there is nothing to install on a server, no sign-up and no login.
+
+![Dashboard](screenshots/dashboard.png)
+
+## What it does
+
+- **Sales:** quotations, sales orders, invoices, delivery challans, payments received, price lists
+- **Fast counter billing (POS):** barcode or name search, cash / UPI / card / split payment, 58 mm and 80 mm receipts, UPI QR code
+- **Purchase:** vendors, purchase orders, goods received notes, bills, payments made
+- **Stock:** purchase and sales items, processing and packing with batch codes, low stock alerts
+- **GST:** CGST + SGST or IGST worked out from the state, HSN summary, GSTR-1 working sheet in Excel
+- **Reports:** profit and loss, profit by product and customer, ageing, stock, cash flow and more, with pivot tables and charts in Excel
+- **Loyalty points** (switched off until you turn it on)
+- **Imports:** Tally (Excel, PDF, XML), bank statements, customers and items from Excel
+- **Documents:** save as PDF, print A4 or A5, share on WhatsApp
+
+| Invoice | Counter billing |
+|---|---|
+| ![Invoice](screenshots/invoice.png) | ![POS](screenshots/pos.png) |
+
+## Start using it
+
+1. Open the app link, or download `index.html` and double-click it. Chrome or Edge is recommended.
+2. Choose the financial year.
+3. Press **Open Settings** and fill in your business name, address, state and GSTIN.
+4. Add your items and customers, then make your first invoice.
+
+The full steps are in the [user guide](USER-GUIDE.md).
+
+## Please read: your data
+
+- **Everything you enter stays in your own browser, on your own device.** It is not sent to us or to any server.
+- **Clearing the browser's site data deletes your records.** So does losing the device. Go to **More > Data Import & Export > Download backup** often, and keep the file somewhere safe.
+- Another phone or computer starts empty. Move your data by restoring your backup file there. There is no automatic sync between devices.
+- There is no password. Anyone who can use your browser can open your accounts.
+
+## Host your own copy
+
+Put all the files in this folder on any web host. With GitHub Pages: fork this repository, then open **Settings > Pages**, choose **Deploy from a branch**, pick `main` and `/ (root)`, and save.
+
+## Good to know
+
+- Check your tax figures with your accountant before filing. The app comes without any warranty.
+- Direct Bluetooth receipt printing needs Chrome and has not been tested with many printers. The normal print window works with any printer set up on your device.
+- The first visit needs internet. After that, the hosted app opens without it.
+
+## Other people's work used here
+
+[Dexie.js](https://dexie.org) (Apache-2.0), [SheetJS Community Edition](https://sheetjs.com) (Apache-2.0), [jsPDF](https://github.com/parallax/jsPDF) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [Tabler Icons](https://tabler.io/icons) (MIT), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), and the [Arimo](https://github.com/googlefonts/arimo) font (SIL Open Font License, see `FONT-LICENSE.txt`).
