@@ -2,6 +2,8 @@
 
 A free billing, GST, stock and accounts app for small businesses in India. It is one web page: there is nothing to install on a server, no sign-up and no login.
 
+**Open the app: https://pugazh90s.github.io/Kanakku-Pillai/**
+
 ![Dashboard](screenshots/dashboard.png)
 
 ## What it does
@@ -22,7 +24,7 @@ A free billing, GST, stock and accounts app for small businesses in India. It is
 
 ## Start using it
 
-1. Open the app link, or download `index.html` and double-click it. Chrome or Edge is recommended.
+1. Open [the app](https://pugazh90s.github.io/Kanakku-Pillai/), or download `index.html` and double-click it. Chrome or Edge is recommended.
 2. Choose the financial year.
 3. Press **Open Settings** and fill in your business name, address, state and GSTIN.
 4. Add your items and customers, then make your first invoice.
