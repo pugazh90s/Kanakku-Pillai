@@ -60,6 +60,16 @@ Your records live only in this browser, on this device.
 - **Android / computer (Chrome, Edge):** open the browser menu and choose **Install app** or **Add to Home screen**.
 - **iPhone / iPad (Safari):** Share, then **Add to Home Screen**.
 
+## 9. On a phone
+
+The app changes its layout by itself on a small screen. Your records and bills work the same way.
+
+- The **bottom menu** has Home, Invoices, New, Customers and Menu. **New** starts a bill, order, payment or other record from anywhere. **Menu** shows every page.
+- Lists are shown as **cards**. Tap a card to open it, or tap the three dots for more actions. The filter button next to the search box filters and sorts the list.
+- To change many records together, tap the **tick button** next to the search box, then tap the cards you want.
+- In reports and other large tables, **Table view** shows the full table and **Card view** goes back to cards.
+- In **POS Billing**, tap the items, then tap **View bill** to choose the payment and save.
+
 ## Common questions
 
 **My records are missing.** Check the **FY** button first; you may be in another year. Check too that you are in the same browser and on the same device as before.

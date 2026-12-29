@@ -17,10 +17,15 @@ A free billing, GST, stock and accounts app for small businesses in India. It is
 - **Loyalty points** (switched off until you turn it on)
 - **Imports:** Tally (Excel, PDF, XML), bank statements, customers and items from Excel
 - **Documents:** save as PDF, print A4 or A5, share on WhatsApp
+- **Made for phones too:** a bottom menu, lists shown as cards, large buttons and a counter billing screen that fits the phone
 
 | Invoice | Counter billing |
 |---|---|
 | ![Invoice](screenshots/invoice.png) | ![POS](screenshots/pos.png) |
+
+**On a phone**
+
+![Dashboard, invoices, invoice form and POS on a phone](screenshots/mobile.png)
 
 ## Start using it
 
