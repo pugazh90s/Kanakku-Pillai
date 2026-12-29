@@ -16,6 +16,7 @@ A free billing, GST, stock and accounts app for small businesses in India. It is
 - **Reports:** profit and loss, profit by product and customer, ageing, stock, cash flow and more, with pivot tables and charts in Excel
 - **Loyalty points** (switched off until you turn it on)
 - **Imports:** Tally (Excel, PDF, XML), bank statements, customers and items from Excel
+- **Product photos:** shown in POS, item lists and item search, and printed on the documents you choose
 - **Documents:** save as PDF, print A4 or A5, share on WhatsApp
 - **Made for phones too:** a bottom menu, lists shown as cards, large buttons and a counter billing screen that fits the phone
 

@@ -606,7 +606,7 @@ function ssEnhance(sel){
     const r=inp.getBoundingClientRect(); const pn=document.createElement('div');
     pn.style.cssText=`position:fixed;left:${r.left}px;top:${r.bottom+2}px;min-width:${Math.max(r.width,220)}px;max-height:260px;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:99999;font-size:13px`;
     const clear=sel.options[0]&&sel.options[0].value===''?`<div data-v="" style="padding:7px 10px;color:#94a3b8;cursor:pointer">${esc(sel.options[0].text)}</div>`:'';
-    pn.innerHTML=clear+(items.length?items.map((o,i)=>`<div data-v="${esc(o.value)}" data-i="${i}" style="padding:7px 10px;cursor:pointer;border-top:1px solid #f1f5f9;${i===act?'background:#d9f2e6':''}">${esc(o.text)}</div>`).join(''):'<div style="padding:10px;color:#94a3b8">No match</div>');
+    pn.innerHTML=clear+(items.length?items.map((o,i)=>`<div data-v="${esc(o.value)}" data-i="${i}" style="padding:7px 10px;cursor:pointer;border-top:1px solid #f1f5f9;${i===act?'background:#d9f2e6':''}">${sel.classList.contains('ir-item')||sel.id==='adj-item'?phPick(o.value):''}${esc(o.text)}</div>`).join(''):'<div style="padding:10px;color:#94a3b8">No match</div>');
     pn.addEventListener('mousedown',e=>{ const d=e.target.closest('[data-v]'); if(!d) return; e.preventDefault(); pick(d.dataset.v); });
     document.body.appendChild(pn); _ssPanel=pn;
     const a=pn.querySelector('[data-i="'+act+'"]'); if(a) a.scrollIntoView({block:'nearest'});
@@ -2628,7 +2628,7 @@ async function renderItemView(){
   document.querySelectorAll('#sb .ni, nav .ni').forEach(n=>{ if((n.getAttribute('onclick')||'').includes("'"+lp+"'")) n.classList.add('on'); });
   setTimeout(ivRun,0);
   return `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn btn-sm" onclick="goTo('inventory','${lp}')" title="Back to ${isP?'Purchase':'Sales'} Items"><i class="ti ti-arrow-left"></i> Back</button><button class="btn btn-sm" onclick="editRecord('${lp}',${id})"><i class="ti ti-edit"></i> Edit</button></div>
-   <div class="card" style="margin-bottom:12px"><div style="font-size:18px;font-weight:700">${esc(it.name)} <span style="font-size:11px;font-weight:700;vertical-align:middle;border-radius:8px;padding:2px 8px;${isP?'background:#dbeafe;color:#1e40af':'background:#dcfce7;color:#166534'}">${isP?'Purchase item':'Sales item'}</span></div><div style="font-size:12px;color:var(--t2);margin-top:3px">${esc([it.sku&&'SKU '+it.sku,it.hsn&&'HSN '+it.hsn,it.unit].filter(Boolean).join(' · '))}</div></div>
+   <div class="card" style="margin-bottom:12px;display:flow-root">${PH.set.list==='off'?'':phTag(id,84,'ph-li').replace('<img ','<img onclick="phBig('+id+')" ')}<div style="font-size:18px;font-weight:700">${esc(it.name)} <span style="font-size:11px;font-weight:700;vertical-align:middle;border-radius:8px;padding:2px 8px;${isP?'background:#dbeafe;color:#1e40af':'background:#dcfce7;color:#166534'}">${isP?'Purchase item':'Sales item'}</span></div><div style="font-size:12px;color:var(--t2);margin-top:3px">${esc([it.sku&&'SKU '+it.sku,it.hsn&&'HSN '+it.hsn,it.unit].filter(Boolean).join(' · '))}</div></div>
    <div class="card" style="padding:12px"><div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">${tabs.map(([k,l])=>`<button class="btn btn-sm ${IV.tab===k?'bp':'btn-outline'}" onclick="IV.tab='${k}';render()">${l}</button>`).join('')}</div><div id="ivOut">Loading…</div></div>`;
 }
 async function ivRun(){
@@ -3020,7 +3020,7 @@ function prlHtml(r){
       <div style="text-align:right"><div style="font-size:16.5px;font-weight:900;letter-spacing:1px;color:#1e293b">${esc((r.title||'Price List').toUpperCase())}</div>
         <div style="font-size:11px;color:#64748b;line-height:1.9;margin-top:6px">${o.no?'Price List No.: <strong>'+esc(r.no)+'</strong><br>':''}Date: <strong>${dpDMY(r.date)}</strong>${r.forName&&o.forName?'<br>Prepared for: <strong>'+esc(r.forName)+'</strong>':''}</div></div></div>
     <table style="width:100%;border-collapse:collapse"><thead style="display:table-header-group"><tr style="background:#f0fdf9">${TH('S.No.','center')}${TH('Item')}${o.sku?TH('SKU'):''}${o.unit?TH('Unit','center'):''}${o.mrp?TH('MRP (₹)','right'):''}${o.price?TH('Price (₹)<div style="font-size:8.5px;font-weight:400;color:#94a3b8">incl. GST</div>','right'):''}${o.disc?TH('Discount (₹)<div style="font-size:8.5px;font-weight:400;color:#94a3b8">₹ (%)</div>','right')+TH('Offer price (₹)<div style="font-size:8.5px;font-weight:400;color:#94a3b8">incl. GST</div>','right'):''}${o.gst?TH('GST %','center'):''}${o.stock?TH('Stock','center'):''}${o.order?TH('Order — tick &amp; write qty','left'):''}</tr></thead><tbody>
-    ${(r.items||[]).map((i,n)=>`<tr style="break-inside:avoid;page-break-inside:avoid">${TD(n+1,'center')}${TD(esc(i.name))}${o.sku?TD(esc(i.sku||'—')):''}${o.unit?TD(esc(/^[0-9.\s]*$/.test(i.unit||'')?'—':i.unit),'center'):''}${o.mrp?TD(i.mrp?n2p(i.mrp):'—','right'):''}${o.price?TD(n2p(i.price),'right',!o.disc):''}${o.disc?TD(fN(i.disc)?'<span style="white-space:nowrap">'+n2p(fN(i.price)-fN(i.net!=null?i.net:i.price))+' ('+(Math.round(fN(i.disc)*100)/100)+'%)</span>':'—','right')+TD(n2p(i.net!=null?i.net:i.price),'right',1):''}${o.gst?TD((i.gst||0)+'%','center'):''}${o.stock?TD(`<span style="color:${stCol(i.status)};font-weight:600">${esc(i.status)}</span>`,'center'):''}${o.order?TD(box):''}</tr>`).join('')}
+    ${(r.items||[]).map((i,n)=>`<tr style="break-inside:avoid;page-break-inside:avoid">${TD(n+1,'center')}${TD(phDoc('prl',i,esc(i.name)))}${o.sku?TD(esc(i.sku||'—')):''}${o.unit?TD(esc(/^[0-9.\s]*$/.test(i.unit||'')?'—':i.unit),'center'):''}${o.mrp?TD(i.mrp?n2p(i.mrp):'—','right'):''}${o.price?TD(n2p(i.price),'right',!o.disc):''}${o.disc?TD(fN(i.disc)?'<span style="white-space:nowrap">'+n2p(fN(i.price)-fN(i.net!=null?i.net:i.price))+' ('+(Math.round(fN(i.disc)*100)/100)+'%)</span>':'—','right')+TD(n2p(i.net!=null?i.net:i.price),'right',1):''}${o.gst?TD((i.gst||0)+'%','center'):''}${o.stock?TD(`<span style="color:${stCol(i.status)};font-weight:600">${esc(i.status)}</span>`,'center'):''}${o.order?TD(box):''}</tr>`).join('')}
     </tbody></table>
     ${r.notes?`<div style="margin-top:14px;padding:8px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;font-size:11px;color:#475569">${esc(r.notes)}</div>`:''}
     ${o.order?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px;font-size:11px;color:#64748b"><div style="border-top:1px solid #9ca3af;padding-top:6px">Ordered by (name &amp; phone)</div><div style="border-top:1px solid #9ca3af;padding-top:6px">Date</div></div>`:''}
@@ -4452,6 +4452,7 @@ async function renderSettings() {
     <div class="section-hdr" style="margin-top:18px"><i class="ti ti-layout"></i>Invoice Layout — what to print <span style="font-weight:400;font-size:11.5px;color:var(--t3);text-transform:none;letter-spacing:0">(also used for quotations &amp; sales orders; GST and Amount always print)</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:6px 24px;margin-bottom:6px">${LAYOUT_UI.map(([g,list])=>`<div><div style="font-size:12px;font-weight:700;color:var(--t2);margin:4px 0 6px">${g}</div>${list.map(([k,l])=>`<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;margin:5px 0"><input type="checkbox" class="co-lay" data-k="${k}" ${lay(k)?'checked':''} style="width:auto"> ${l}</label>`).join('')}</div>`).join('')}</div>
     ${psFormHtml()}
+    ${phFormHtml()}
     <div class="section-hdr" style="margin-top:18px"><i class="ti ti-hash"></i>Document Numbering</div>
     <div style="font-size:11px;color:var(--t3);margin:0 0 8px">Set prefix, digits and starting number for each document. Numbers are sequential and unique: the app continues from the highest existing number in the same prefix, or from "Next number", whichever is higher. Leave prefix empty for plain numbers.</div>
     <div class="lt-wrap"><table class="lt"><thead><tr><th>Document</th><th>Prefix</th><th>Digits</th><th>Next number at least</th><th>Next will be</th></tr></thead><tbody>
@@ -4548,7 +4549,7 @@ async function saveCo() {
     num:numFromForm(), invPrefix:(document.getElementById('num-inv-p')||{}).value, invDigits:Math.max(1,parseInt(v('num-inv-d'))||4), invNext:parseInt(v('num-inv-n'))||0,
     logo:(window._coLogo!==undefined?window._coLogo:(co.logoV===2?co.logo:'')), logoV:((window._coLogo!==undefined?window._coLogo:(co.logoV===2?co.logo:''))?2:0), logoOff:!(document.getElementById('co-logo-on')||{checked:true}).checked, upi:v('co-upi'), payLink:v('co-paylink'), qr:(window._coQr!==undefined?window._coQr:(co.qr||'')) };
   if(!String(co.state||'').trim()&&/^\d{2}/.test(co.gstin||'')){ const st=Object.entries(STATE_CODES).find(x=>x[1]===co.gstin.slice(0,2)); if(st) co.state=st[0]; }   // the first 2 digits of a GSTIN are the state
-  await db.settings.put(co); await psSave(); renderTopbar(); window._coLogo=undefined; toast('Settings saved!'); try{ const sb=document.querySelector('.sb-brand img'); if(sb) sb.src=logoSrc(); }catch(e){}
+  await db.settings.put(co); await psSave(); await phSave(); renderTopbar(); window._coLogo=undefined; toast('Settings saved!'); try{ const sb=document.querySelector('.sb-brand img'); if(sb) sb.src=logoSrc(); }catch(e){}
 }
 
 /* ══════════════════════════════════════════════════════
@@ -4988,7 +4989,7 @@ async function listItems(kind) {
   const AV=isP?{}:await slItemAvg();
   const rows = all.map(it => `<tr data-id="${it.id}" data-tags="${esc((it.tags||[]).map(t=>t.toLowerCase()).join('|'))}">
       <td style="width:32px;text-align:center"><input type="checkbox" class="item-chk" data-id="${it.id}" style="width:15px;height:15px;cursor:pointer" onchange="itSel(this)"></td>
-      <td><span class="iv" data-f="name"><a href="#" onclick="goTo('inventory','itemview','list',${it.id});return false" style="color:inherit;text-decoration:none"><strong>${esc(it.name)}</strong></a>${kindBadge(it)}${(it.tags||[]).length?'<div>'+(it.tags||[]).map(t=>tagChip(t,false)).join('')+'</div>':''}</span><span class="ie-w">${E(it,'name',it.name)}</span>${it.showDesc&&it.descr?`<div style="font-size:11px;color:#64748b;white-space:pre-line">${esc(it.descr)}</div>`:''}</td>
+      <td>${phList(it.id)}<span class="iv" data-f="name"><a href="#" onclick="goTo('inventory','itemview','list',${it.id});return false" style="color:inherit;text-decoration:none"><strong>${esc(it.name)}</strong></a>${kindBadge(it)}${(it.tags||[]).length?'<div>'+(it.tags||[]).map(t=>tagChip(t,false)).join('')+'</div>':''}</span><span class="ie-w">${E(it,'name',it.name)}</span>${it.showDesc&&it.descr?`<div style="font-size:11px;color:#64748b;white-space:pre-line">${esc(it.descr)}</div>`:''}</td>
       <td style="color:var(--t2)"><span class="iv" data-f="sku">${esc(it.sku||'—')}</span><span class="ie-w">${E(it,'sku',it.sku)}</span></td>
       <td><span class="iv" data-f="unit">${esc(it.unit||'Nos')}</span><span class="ie-w"><select class="ie" data-f="unit" onchange="itemInline(${it.id},'unit',this)" style="padding:4px;border:1px solid #93c5fd;border-radius:5px;font-size:13px">${units(it.unit).map(u=>`<option ${u===(it.unit||'Nos')?'selected':''}>${esc(u)}</option>`).join('')}</select></span></td>
       <td><span class="iv" data-f="hsn">${esc(it.hsn||'—')}</span><span class="ie-w">${E(it,'hsn',it.hsn)}</span></td>
@@ -5010,6 +5011,7 @@ async function listItems(kind) {
       Select All
     </label>
     <span style="color:#cbd5e1;margin:0 4px">|</span>
+    ${isP?'':'<button onclick="phAll()" style="padding:4px 10px;border:1px solid #86efac;border-radius:5px;cursor:pointer;font-size:11px;background:#f0fdf4;font-weight:600;color:#15803d"><i class="ti ti-photo"></i> Photos</button>'}
     <button onclick="beOpen()" style="padding:4px 10px;border:1px solid #93c5fd;border-radius:5px;cursor:pointer;font-size:11px;background:#eff6ff;font-weight:600;color:#1d4ed8" title="Apply one value / % change to all selected items">✎ Bulk Edit Selected</button>
     <button onclick="btOpen('it','item-chk')" style="padding:4px 10px;border:1px solid #93c5fd;border-radius:5px;cursor:pointer;font-size:11px;background:#eff6ff;font-weight:600;color:#1d4ed8">🏷 Tag Selected</button>
     <button onclick="bulkDeleteItems()" style="padding:4px 10px;border:1px solid #fca5a5;border-radius:5px;cursor:pointer;font-size:11px;background:#fff5f5;font-weight:600;color:#dc2626">🗑 Delete Selected</button>
@@ -5040,6 +5042,7 @@ async function formItem(id,kind) {
     <div class="fr"><div class="fg"><label class="r">Item Name</label><input id="i-name" value="${esc(rec.name||'')}"></div>
     <div class="fg"><label>SKU / Code <a href="#" onclick="itemAutoSku();return false" style="font-weight:400;font-size:11px;margin-left:6px">Auto-generate</a></label><input id="i-sku" value="${esc(rec.sku||'')}"></div></div>
     <div class="fr"><div class="fg"><label>Barcode on the pack</label><div class="i-bc"><input id="i-barcode" autocomplete="off" value="${esc(rec.barcode||'')}" placeholder="Scan or type the number" onkeydown="if(event.key==='Enter') event.preventDefault()"><button type="button" class="btn" onclick="scnOpen({title:'Scan the barcode of this item',on:c=>{ const e=document.getElementById('i-barcode'); e.value=c; e.dispatchEvent(new Event('input',{bubbles:true})); }})"><i class="ti ti-camera"></i> Scan</button></div></div><div class="fg"></div></div>
+    ${phFormBox(id)}
     <input type="hidden" id="i-kind" value="${ik}">
     <div class="fr"><div class="fg"><label>Unit of Measure</label><select id="i-unit">
       ${['Nos','Kgs','Grams','Ltrs','ML','Box','Pcs','Bag','Mtr','Sqft','Set','Dozen'].map(u=>`<option ${rec.unit===u?'selected':''}>${u}</option>`).join('')}
@@ -5088,9 +5091,9 @@ async function saveItem(id) {
     stock: id ? undefined : (openStock||0) };
   if(isRaw) Object.assign(rec,rawF);
   Object.keys(rec).forEach(k=>{ if(rec[k]===undefined) delete rec[k]; });
-  if(id) { await db.items.update(id, rec); }
+  if(id) { await db.items.update(id, rec); await phKeep(id,name); }
   else {
-    const newId = await db.items.add(rec);
+    const newId = await db.items.add(rec); await phKeep(newId,name);
     if(openStock>0) {
       await db.adj.add({ itemId:newId, adjType:'Opening Stock', qty:openStock, date:today(), reason:'Opening stock entry', note:'Auto on item creation' });
     }
@@ -5103,7 +5106,7 @@ async function duplicateItem(id) {
   if(!src) return;
   const { id:_, ...rest } = src;
   const copy = { ...rest, name: 'Copy of ' + src.name, sku: src.sku ? src.sku + '-copy' : '', stock: 0 };
-  const newId = await db.items.add(copy);
+  const newId = await db.items.add(copy); await phCopy(id,newId,copy.name);
   toast('Item duplicated — editing copy now');
   editRecord('items', newId);
 }
@@ -5419,7 +5422,7 @@ async function purDocHtml(kind, r){
   const U=x=>(x.unit&&!/^[0-9.\s]*$/.test(String(x.unit))?' '+esc(x.unit):'');
   const rows=(r.rows||[]).filter(x=>x.desc||x.itemId||fN(x.qty));
   const amtOf=x=>fN(x.amt!=null&&x.amt!==''?x.amt:fN(x.rate)*fN(x.qty));
-  const body=rows.map((x,i)=>`<tr>${TD(i+1,'center')}${TD(rowNmHtml(x,r,'10px'),'left')}${TD(fN(x.qty)+U(x),'center')}${TD(fmt(x.rate||0))}${isPO?TD(x.tax&&x.tax!='0'?x.tax+'%':'—','center'):''}${TD(fmt(amtOf(x)),'right',1)}</tr>`).join('');
+  const body=rows.map((x,i)=>`<tr>${TD(i+1,'center')}${TD(phDoc('pur',x,rowNmHtml(x,r,'10px')),'left')}${TD(fN(x.qty)+U(x),'center')}${TD(fmt(x.rate||0))}${isPO?TD(x.tax&&x.tax!='0'?x.tax+'%':'—','center'):''}${TD(fmt(amtOf(x)),'right',1)}</tr>`).join('');
   const totAmt=rows.reduce((a,x)=>a+amtOf(x),0);
   const tableHtml=`<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px"><thead style="display:table-header-group"><tr style="background:#f0fdf9">${TH('S.No.','center')}${TH('Item Description','left')}${TH(isPO?'Qty':'Qty Received','center')}${TH('Rate (₹)')}${isPO?TH('GST','center'):''}${TH('Amount (₹)')}</tr></thead><tbody>${body}<tr style="page-break-inside:avoid;break-inside:avoid">${F('','center')}${F('Total','left')}${F('<span style="white-space:nowrap">'+qtySum(rows)+'</span>','center')}${F('')}${isPO?F('','center'):''}${F(fmt(totAmt))}</tr></tbody></table>`;
   const row=(a,b)=>`<div style="display:flex;gap:16px"><span style="color:#475569">${a}</span><span style="min-width:105px;text-align:right;font-weight:600">${b}</span></div>`;
@@ -7403,7 +7406,7 @@ async function showPackingSlip(type, id) {
   const docLabel = type==='inv' ? 'INVOICE' : type==='dc' ? 'DELIVERY CHALLAN' : 'SALES ORDER';
   const docNo    = type==='inv' ? rec.invNo : type==='dc' ? rec.dcNo : rec.soNo;
   const rows = (rec.rows||[]).map(r=>`
-    <tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">${rowNmHtml(r,rec,'11px')}</td>
+    <tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">${phDoc('slip',r,rowNmHtml(r,rec,'11px'))}</td>
     <td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:center">${r.qty}</td>
     <td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right">${fmt(fN(r.qty)&&fN(r.amt)?fN(r.amt)/fN(r.qty):fN(r.rate))}</td>
     <td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:600">${fmt(r.amt||0)}</td></tr>`).join('');
@@ -7610,7 +7613,7 @@ async function buildSlipHtml(type, id, label) {
   const cust = rec.custData || {};
   const docNo = type==='inv' ? rec.invNo : type==='dc' ? rec.dcNo : rec.soNo;
   const rows = (rec.rows||[]).map(r=>`<tr>
-    <td style="padding:3px 5px;border-bottom:1px solid #e5e7eb;font-size:9.5px">${rowNmHtml(r,rec,'8.5px')}</td>
+    <td style="padding:3px 5px;border-bottom:1px solid #e5e7eb;font-size:9.5px">${phDoc('slip',r,rowNmHtml(r,rec,'8.5px'),1)}</td>
     <td style="padding:3px 5px;border-bottom:1px solid #e5e7eb;text-align:center;font-size:9.5px">${r.qty}</td>
     <td style="padding:3px 5px;border-bottom:1px solid #e5e7eb;text-align:right;font-size:9.5px">${fmt(r.amt||0)}</td>
   </tr>`).join('');
@@ -7823,7 +7826,7 @@ async function printDoc(type, id) {
   const TD=(t,al,b)=>`<td style="padding:6px 5px;border-bottom:1px solid #e5e7eb;text-align:${al||'right'};${b?'font-weight:600;':''}">${t}</td>`;
   let tableHtml, totalsHtml='', hsnHtml='';
   if(type==='dc'){
-    const rows=(rec.rows||[]).map((r,i)=>`<tr>${TD(i+1,'center')}${TD(rowNmHtml(r,rec,'10px'),'left')}${TD(r.qty+(r.unit&&!/^[0-9.\s]*$/.test(String(r.unit))?' '+esc(r.unit):''),'center')}${TD(fmt(r.rate||0))}${TD(r.tax&&r.tax!='0'?r.tax+'%':'—','center')}${TD(fmt(r.amt||0),'right',1)}</tr>`).join('');
+    const rows=(rec.rows||[]).map((r,i)=>`<tr>${TD(i+1,'center')}${TD(phDoc('dc',r,rowNmHtml(r,rec,'10px')),'left')}${TD(r.qty+(r.unit&&!/^[0-9.\s]*$/.test(String(r.unit))?' '+esc(r.unit):''),'center')}${TD(fmt(r.rate||0))}${TD(r.tax&&r.tax!='0'?r.tax+'%':'—','center')}${TD(fmt(r.amt||0),'right',1)}</tr>`).join('');
     tableHtml=`<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px"><thead><tr style="background:#f0fdf9">${TH('S.No.','center')}${TH('Item Description','left')}${TH('Qty','center')}${TH('Rate')}${TH('GST','center')}${TH('Amount')}</tr></thead><tbody>${rows}${(()=>{ const F=(t,al)=>`<td style="padding:7px 5px;border-top:1.5px solid #1d9e75;border-bottom:1.5px solid #1d9e75;background:#f0fdf9;font-weight:700;text-align:${al||'right'}">${t}</td>`;
       return `<tr style="page-break-inside:avoid;break-inside:avoid">${F('','center')}${F('Total','left')}${F('<span style="white-space:nowrap">'+qtySum(rec.rows)+'</span>','center')}${F('')}${F('','center')}${F(fmt((rec.rows||[]).reduce((a,r)=>a+fN(r.amt),0)))}</tr>`; })()}</tbody></table>`;
   } else {
@@ -7845,14 +7848,14 @@ async function printDoc(type, id) {
       const cands=[fN(r.mrp), imOk?im:0, der, der?0:im];
       const mrp=cands.find(m=>m>0&&m>=price-0.01)||0;
       const nm=(it&&it.name)||r.desc||'—'; const dsc=((it&&it.showDesc&&it.descr)?it.descr:'')||((rec.printDesc&&r.desc&&r.desc!==nm&&it.name)?r.desc:'');
-      L.push({desc:nm,dsc:[dsc,r.batch?'Batch: '+r.batch:''].filter(Boolean).join('\n'),unit:r.unit||it.unit||'',hsn:r.hsn||it.hsn||'',qty:q,mrp,disc,price,rate,t,gst,base,amt});
+      L.push({r,desc:nm,dsc:[dsc,r.batch?'Batch: '+r.batch:''].filter(Boolean).join('\n'),unit:r.unit||it.unit||'',hsn:r.hsn||it.hsn||'',qty:q,mrp,disc,price,rate,t,gst,base,amt});
     });
     const anyDisc=L.some(l=>l.disc>0.005), U=l=>{ const u=String(l.unit||'').trim(); return /^[0-9.\s]*$/.test(u)?'':esc(u); };
     const TH2=(a,b)=>TH(`${a}<div style="font-size:8.5px;font-weight:400;color:#94a3b8">${b}</div>`);
     const showMrp=layR('mrp'), shH=layR('hsn'), shD=anyDisc&&layR('disc'), shP=layR('price'), shR=layR('rate'), shT=layR('taxable'), sm=v=>`<div style="font-size:9px;color:#64748b;margin-top:1px">${v}</div>`;
     L.forEach(l=>{ l.discAmt=l.disc>0?Math.max(0,(l.price/(1-l.disc/100))*l.qty-l.amt):0; });
     tableHtml=`<table style="width:100%;border-collapse:collapse;font-size:10.5px;margin-bottom:10px"><thead style="display:table-header-group"><tr style="background:#f0fdf9">${TH('S.No.','center')}${TH('Item Description','left')}${shH?TH('HSN','center'):''}${TH('Qty','center')}${showMrp?TH2('MRP (₹)','incl. GST'):''}${shD?TH2('Discount','₹ (%)'):''}${shP?TH2('Price (₹)','incl. GST'):''}${shR?TH2('Rate (₹)','excl. GST'):''}${shT?TH2('Taxable Value','(₹) excl. GST'):''}${TH('GST ₹ (%)','center')}${TH('Amount (₹)')}</tr></thead><tbody>`+
-      L.map((l,i)=>`<tr style="page-break-inside:avoid;break-inside:avoid">${TD(i+1,'center')}${TD(esc(l.desc)+(l.dsc?`<div style="font-size:9.5px;color:#64748b;margin-top:2px;font-weight:400;white-space:pre-line">${esc(l.dsc)}</div>`:''),'left')}${shH?TD(esc(l.hsn)||'—','center'):''}${TD('<span style="white-space:nowrap">'+fmtQty(l.qty)+(U(l)?' '+U(l):'')+'</span>','center')}${showMrp?TD(l.mrp>0?n2(l.mrp):'—'):''}${shD?TD(l.disc>0?'<span style="white-space:nowrap">'+n2(l.discAmt)+' ('+(Math.round(l.disc*100)/100)+'%)</span>':'—'):''}${shP?TD(n2(l.price)):''}${shR?TD(n2(l.rate)):''}${shT?TD(n2(l.base)):''}${TD('<span style="white-space:nowrap">'+n2(l.gst)+' ('+(l.t||0)+'%)</span>','center')}${TD(n2(l.amt),'right',1)}</tr>`).join('')+(()=>{ // column totals row
+      L.map((l,i)=>`<tr style="page-break-inside:avoid;break-inside:avoid">${TD(i+1,'center')}${TD(phDoc(type,l.r,esc(l.desc)+(l.dsc?`<div style="font-size:9.5px;color:#64748b;margin-top:2px;font-weight:400;white-space:pre-line">${esc(l.dsc)}</div>`:'')),'left')}${shH?TD(esc(l.hsn)||'—','center'):''}${TD('<span style="white-space:nowrap">'+fmtQty(l.qty)+(U(l)?' '+U(l):'')+'</span>','center')}${showMrp?TD(l.mrp>0?n2(l.mrp):'—'):''}${shD?TD(l.disc>0?'<span style="white-space:nowrap">'+n2(l.discAmt)+' ('+(Math.round(l.disc*100)/100)+'%)</span>':'—'):''}${shP?TD(n2(l.price)):''}${shR?TD(n2(l.rate)):''}${shT?TD(n2(l.base)):''}${TD('<span style="white-space:nowrap">'+n2(l.gst)+' ('+(l.t||0)+'%)</span>','center')}${TD(n2(l.amt),'right',1)}</tr>`).join('')+(()=>{ // column totals row
         const sm=k=>L.reduce((a,l)=>a+(fN(l[k])||0),0), units=[...new Set(L.map(l=>U(l)))], oneU=units.length===1;
         const F=(t,al)=>`<td style="padding:7px 5px;border-top:1.5px solid #1d9e75;border-bottom:1.5px solid #1d9e75;background:#f0fdf9;font-weight:700;text-align:${al||'right'}">${t}</td>`;
         return `<tr style="page-break-inside:avoid;break-inside:avoid">${F('','center')}${F('Total','left')}${shH?F('','center'):''}${F(oneU?'<span style="white-space:nowrap">'+fmtQty(sm('qty'))+(units[0]?' '+units[0]:'')+'</span>':'','center')}${showMrp?F(''):''}${shD?F('<span style="white-space:nowrap">'+n2(sm('discAmt'))+'</span>'):''}${shP?F(''):''}${shR?F(''):''}${shT?F(n2(sm('base'))):''}${F('<span style="white-space:nowrap">'+n2(sm('gst'))+'</span>','center')}${F(n2(sm('amt')))}</tr>`; })()+`</tbody></table>`;
@@ -8715,7 +8718,7 @@ function posQ(){ const m=/^\s*(\d+(?:\.\d+)?)\s*[*xX]\s*(.*)$/.exec(POS.q); retu
 function posTags(){ const e=document.getElementById('pos-tags'), n={}; POS.items.forEach(i=>(i.tags||[]).forEach(t=>n[t]=(n[t]||0)+1)); const L=Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,14).map(x=>x[0]);
   if(!e) return; e.innerHTML=L.length?['',...L].map(t=>`<button type="button" class="pos-chip ${POS.tag===t?'on':''}" data-t="${esc(t)}">${esc(t||'All')}</button>`).join(''):''; e.querySelectorAll('button').forEach(b=>b.onclick=()=>{ POS.tag=b.dataset.t; posTags(); posGrid(); }); }
 function posGrid(){ const e=document.getElementById('pos-grid'); if(!e) return; const L=posMatch(posQ().q).slice(0,60), q=new Map(); POS.cart.forEach(r=>q.set(r.itemId,(q.get(r.itemId)||0)+fN(r.qty)));
-  e.innerHTML=L.map((i,k)=>{ const st=fN(i.stock), c=q.get(i.id); return `<button type="button" class="pos-tile ${k===0&&POS.q.trim()?'first':''}" onclick="posAdd(${i.id})"><span class="nm">${esc(i.name)}</span><span class="pr">${fmt(r2(prlPrice(i)))}</span><span class="st ${st<=0?'out':fN(i.minStock)>0&&st<=fN(i.minStock)?'low':''}">${st<=0?'No stock':fmtQty(st)+' '+esc(i.unit||'Nos')+' left'}</span>${c?`<span class="q">${fmtQty(c)}</span>`:''}</button>`; }).join('')||'<div class="pos-none">No sales item matches</div>'; }
+  e.innerHTML=L.map((i,k)=>{ const st=fN(i.stock), c=q.get(i.id); return `<button type="button" class="pos-tile ${k===0&&POS.q.trim()?'first':''}" onclick="posAdd(${i.id})">${phTile(i.id)}<span class="nm">${esc(i.name)}</span><span class="pr">${fmt(r2(prlPrice(i)))}</span><span class="st ${st<=0?'out':fN(i.minStock)>0&&st<=fN(i.minStock)?'low':''}">${st<=0?'No stock':fmtQty(st)+' '+esc(i.unit||'Nos')+' left'}</span>${c?`<span class="q">${fmtQty(c)}</span>`:''}</button>`; }).join('')||'<div class="pos-none">No sales item matches</div>'; }
 function posKey(ev){ if(ev.key==='Escape'){ POS.q=''; ev.target.value=''; posGrid(); return; } if(ev.key!=='Enter') return; ev.preventDefault(); let {n,q}=posQ(); q=q.trim(); if(!q) return;
   const lc=q.toLowerCase(), hit=scnFind(q)||POS.items.find(i=>String(i.name).trim().toLowerCase()===lc)||posMatch(q)[0]; if(!hit&&/^\d{8,14}$/.test(q)){ scnUnknown(q,n); return; } if(!hit){ toast('No item found for "'+q+'"','error'); ev.target.select(); return; }
   posAdd(hit.id,n); }
@@ -8728,7 +8731,7 @@ function posTotals(){ POS.cart.forEach(r=>{ const d=r.own!==''&&r.own!=null?fN(r
 function posSet(i,f,x){ const r=POS.cart[i]; if(!r) return; if(f==='qty'){ const n=fN(x); if(!(n>0)){ POS.cart.splice(i,1); } else r.qty=fmtQty(n); } else if(f==='rate') r.rate=Math.max(0,r2(fN(x))); else r.own=x===''?'':Math.min(99.99,Math.max(0,fN(x))); posGrid(); posCart(); posPay(); }
 function posCart(){ const e=document.getElementById('pos-cart'); if(!e) return; posTotals();
   if(!POS.cart.length){ e.innerHTML=POS.last?posDoneHtml():'<div class="pos-none"><i class="ti ti-shopping-cart" style="font-size:30px"></i><div>Bill is empty</div><div style="font-size:12px">Scan or tap an item to start</div></div>'; return; }
-  e.innerHTML=POS.cart.map((r,i)=>{ const it=POS.items.find(x=>x.id===r.itemId)||{}, sh=fN(r.qty)>fN(it.stock); return `<div class="pos-row ${POS.sel===r.itemId?'cur':''}"><div class="nm">${esc(r.desc)}${sh?`<small class="warn">Only ${fmtQty(it.stock||0)} ${esc(it.unit||'')} in stock</small>`:''}</div><div class="amt">${fmt(r.amt)}</div>
+  e.innerHTML=POS.cart.map((r,i)=>{ const it=POS.items.find(x=>x.id===r.itemId)||{}, sh=fN(r.qty)>fN(it.stock); return `<div class="pos-row ${POS.sel===r.itemId?'cur':''}"><div class="nm">${PH.set.pos==='off'?'':phTag(r.itemId,34)}${esc(r.desc)}${sh?`<small class="warn">Only ${fmtQty(it.stock||0)} ${esc(it.unit||'')} in stock</small>`:''}</div><div class="amt">${fmt(r.amt)}</div>
     <div class="ctl"><span class="stp"><button type="button" onclick="posSet(${i},'qty',${fmtQty(fN(r.qty)-1)})" aria-label="Less">−</button><input type="number" step="any" min="0" value="${r.qty}" onchange="posSet(${i},'qty',this.value)" aria-label="Quantity"><button type="button" onclick="posSet(${i},'qty',${fmtQty(fN(r.qty)+1)})" aria-label="More">+</button></span>
       <span>× ₹<input class="rt" type="number" step="any" min="0" value="${r.rate}" onchange="posSet(${i},'rate',this.value)" aria-label="Price"></span><span>Disc <input class="dc" type="number" step="any" min="0" max="99" value="${r.own!==''&&r.own!=null?r.own:''}" placeholder="${fN(POS.disc)||0}" onchange="posSet(${i},'own',this.value)" aria-label="Discount %">%</span></div>
     <button type="button" class="del" onclick="posSet(${i},'qty',0)" title="Remove"><i class="ti ti-x"></i></button></div>`; }).join(''); }
@@ -8767,7 +8770,7 @@ function posPay(){ const e=document.getElementById('pos-pay'); if(!e) return; if
     <div id="pos-chg" class="pos-chg"></div>
     <button type="button" class="pos-go" onclick="posSave(true)" ${POS.cart.length?'':'disabled'}>${POS.mode==='UPI'?'<i class="ti ti-qrcode"></i> Show UPI QR':'<i class="ti ti-printer"></i> Save and print'} <kbd>F9</kbd></button>
     <div class="pos-more"><button type="button" class="btn btn-sm" onclick="posSave(false)" ${POS.cart.length?'':'disabled'}>Save only</button><button type="button" class="btn btn-sm" onclick="posHold()" ${POS.cart.length?'':'disabled'}>Hold <kbd>F8</kbd></button><button type="button" class="btn btn-sm" onclick="posHeldOpen()" ${held.length?'':'disabled'}>Held bills (${held.length})</button><button type="button" class="btn btn-sm" onclick="posClear()" ${POS.cart.length?'':'disabled'}>Clear</button>
-      <select onchange="posSetPref('size',this.value)" title="Print size" aria-label="Print size">${[['58','58 mm receipt'],['80','80 mm receipt'],['A4','A4 invoice']].map(([k,l])=>`<option value="${k}" ${posSize()===k?'selected':''}>${l}</option>`).join('')}</select><button type="button" class="btn btn-sm" onclick="posPrnSetup()"><i class="ti ti-settings"></i> Printer: ${PRN_NAME[posPref('prn','')]||'not set'}</button><button type="button" class="btn btn-sm" onclick="scnSetup()"><i class="ti ti-barcode"></i> Scanner: ${scnMode()==='ext'?'External':'Camera'}</button></div>`; posChange(); posDraft(); }
+      <select onchange="posSetPref('size',this.value)" title="Print size" aria-label="Print size">${[['58','58 mm receipt'],['80','80 mm receipt'],['A4','A4 invoice']].map(([k,l])=>`<option value="${k}" ${posSize()===k?'selected':''}>${l}</option>`).join('')}</select><button type="button" class="btn btn-sm" onclick="posPrnSetup()"><i class="ti ti-settings"></i> Printer: ${PRN_NAME[posPref('prn','')]||'not set'}</button><button type="button" class="btn btn-sm" onclick="scnSetup()"><i class="ti ti-barcode"></i> Scanner: ${scnMode()==='ext'?'External':'Camera'}</button><button type="button" class="btn btn-sm" onclick="phSetup()"><i class="ti ti-photo"></i> Photos</button></div>`; posChange(); posDraft(); }
 function posNotes(t){ const s=new Set(); [50,100,200,500,2000].forEach(n=>{ const x=Math.ceil(t/n)*n; if(x>t) s.add(x); }); return t>0?[...s].sort((a,b)=>a-b).slice(0,3):[]; }
 function posDue(T){ const c=x=>r2(Math.max(0,fN(x))); let L=[]; if(POS.mode==='Credit') L=[]; else if(POS.mode==='Split') L=['Cash','UPI','Card'].map(m=>[m,c(POS.split[m])]).filter(x=>x[1]>0); else if(POS.mode==='Cash') L=[['Cash',POS.recv===''?T.total:c(POS.recv)]]; else L=[[POS.mode,T.total]];
   const got=r2(L.reduce((a,x)=>a+x[1],0)); let change=0; if(got>T.total){ change=r2(got-T.total); const k=L.find(x=>x[0]==='Cash'); if(!k||k[1]<change) return {L,got,change,bad:'The UPI and card amounts are more than the bill'}; k[1]=r2(k[1]-change); } return {L:L.filter(x=>x[1]>0),got,change,left:r2(Math.max(0,T.total-got))}; }
@@ -9063,6 +9066,81 @@ function scnBtn(){ const b=document.getElementById('scn-go'); if(!b) return; con
 @media(max-width:768px){#scn .bx{border-radius:0;height:100%}#scn .vw{max-height:125vw}#scn .ft{margin-top:auto}}
 .scn-u p{font-size:13.5px;line-height:1.5;margin:10px 0}.scn-u input{width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px}#scn-l{max-height:38vh;overflow:auto;margin-top:8px;border:1px solid #e2e8f0;border-radius:8px}#scn-l button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:8px 12px;border:0;border-bottom:1px solid #eef2f6;background:#fff;color:#0f172a;text-align:left;font-size:14px;cursor:pointer}#scn-l small{display:block;color:#64748b;font-size:11.5px}
 .i-bc{display:flex;gap:8px}.i-bc input{flex:1;min-width:0}`; document.head.appendChild(st); }
+/* ══════════════════════════════════════════════════════
+   ARROW KEYS in the search lists that are not ordinary drop-downs: POS customer, POS items, barcode item list, WhatsApp number list.
+══════════════════════════════════════════════════════ */
+{ const L={'pos-cq':['#pos-cl .pos-drop>div',1],'scn-q':['#scn-l>button',0],'wa-q':['#wa-l button',0],'pos-q':['#pos-grid>.pos-tile',2],'pha-q':['#pha-l .ph-row',3]};
+  const go=(A,i)=>{ A.forEach(x=>x.classList.remove('kb-on')); if(A[i]){ A[i].classList.add('kb-on'); A[i].scrollIntoView({block:'nearest'}); } };
+  document.addEventListener('keydown',e=>{ const c=e.target&&L[e.target.id]; if(!c||e.isComposing||e.ctrlKey||e.altKey||e.metaKey) return; const k=e.key, A=[...document.querySelectorAll(c[0])]; let i=A.findIndex(x=>x.classList.contains('kb-on'));
+    if(k==='Enter'&&i>=0){ e.preventDefault(); e.stopImmediatePropagation(); if(c[1]===1) A[i].dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true})); else if(c[1]!==3) A[i].click(); return; }
+    if(!A.length||!/^Arrow/.test(k)||(c[1]!==2&&!/Down|Up/.test(k))||(c[1]===2&&i<0&&k!=='ArrowDown')) return; e.preventDefault();
+    if(c[1]===2){ const f=A.findIndex(x=>x.classList.contains('first')); if(i<0&&f<0) return go(A,0); if(i<0) i=f; const y=A[0].offsetTop, n=A.findIndex(x=>x.offsetTop!==y), w=n<0?1:n, j=i+({ArrowDown:w,ArrowUp:-w,ArrowRight:1,ArrowLeft:-1}[k]); go(A,j<0?i:j<A.length?j:k==='ArrowDown'&&Math.floor(i/w)<Math.floor((A.length-1)/w)?A.length-1:i); }
+    else go(A,k==='ArrowDown'?Math.min(A.length-1,i+1):Math.max(0,i-1)); },true);
+  const cl=window.posCList; window.posCList=function(){ const x=cl.apply(this,arguments), f=document.querySelector('#pos-cl .pos-drop>div'); if(f) f.classList.add('kb-on'); return x; };
+  const wf=window.waFind; if(wf) window.waFind=async function(){ const x=await wf.apply(this,arguments), f=document.querySelector('#wa-l button'); if(f) f.classList.add('kb-on'); return x; }; }
+
+/* ══════════════════════════════════════════════════════
+   PRODUCT PHOTOS — one small square picture per item, kept in its own settings row (key "img:<item id>") and not in the item,
+   because the items table is uploaded again after every sale. It is synced, backed up and copied to a new year with the settings.
+══════════════════════════════════════════════════════ */
+const PH_DEF={key:'img',pos:'M',list:'S',docs:{},mm:15}, PH_DOCS=[['qt','Quotation'],['so','Sales Order'],['inv','Invoice'],['dc','Delivery Challan'],['slip','Packing Slip'],['prl','Price List'],['pur','Purchase Order and GRN']], PH_MAX=1200;
+const PH={m:new Map(),ok:false,set:PH_DEF,f:null};
+async function phLoad(){ if(PH.ok) return PH.job; PH.ok=true; return PH.job=(async()=>{ try{ const [R,s]=await Promise.all([db.settings.where('key').startsWith('img:').toArray(),db.settings.get('img')]); PH.m=new Map(R.map(r=>[r.itemId,safeImg(r.src)]).filter(x=>x[1])); PH.set={...PH_DEF,...(s||{}),docs:{...((s||{}).docs||{})}}; }catch(e){ PH.ok=false; console.warn('photos',e); } })(); }
+['creating','updating','deleting'].forEach(h=>db.settings.hook(h,function(){ PH.ok=false; }));
+const phTag=(id,px,c)=>{ const s=PH.m.get(+id); return s?`<img class="ph ${c||''}" src="${s}" alt="" style="width:${px}px;height:${px}px">`:''; };
+const phPx=k=>({S:36,M:56,L:84})[PH.set[k]]||0;
+const phList=id=>PH.set.list==='off'?'':phTag(id,phPx('list'),'ph-li');
+const phPick=id=>PH.set.list==='off'?'':phTag(id,26,'ph-pk');
+function phTile(id){ const z=PH.set.pos; if(z==='off'||!PH.m.size) return ''; const s=PH.m.get(id); return s?`<span class="ph-t ph-${z}"><img src="${s}" alt=""></span>`:z==='S'?'':`<span class="ph-t ph-${z}"><i class="ti ti-photo"></i></span>`; }
+/* a photo beside the product name on a printed document */
+function phDoc(kind,r,html,small){ const it=r&&(r.itemId||r.id)?{id:r.itemId||r.id}:itemOfRow(r||{}), s=PH.set.docs[kind]&&it&&PH.m.get(+it.id); if(!s) return html; const w=(small?.75:1)*PH.set.mm; return `<div style="display:flex;gap:7px;align-items:center;break-inside:avoid;page-break-inside:avoid"><img src="${s}" alt="" style="width:${w}mm;height:${w}mm;flex:none;display:block"><div>${html}</div></div>`; }
+/* any picture becomes a 320 px square on white, about 10 to 15 KB */
+async function phMake(file){ if(!file||!/^image\//.test(file.type||'image/')) throw new Error('This file is not a picture'); const u=URL.createObjectURL(file); try{ const im=new Image(); im.src=u; await im.decode().catch(()=>{ throw new Error('This picture type cannot be opened here. Use a JPG or PNG picture.'); });
+    const W=im.naturalWidth, H=im.naturalHeight; if(!W||!H) throw new Error('This picture is empty'); let src=im, sw=W, sh=H, n=320; while(Math.max(sw,sh)>n*2){ const t=document.createElement('canvas'); t.width=Math.max(1,Math.round(sw/2)); t.height=Math.max(1,Math.round(sh/2)); t.getContext('2d').drawImage(src,0,0,t.width,t.height); src=t; sw=t.width; sh=t.height; }
+    const c=document.createElement('canvas'), x=c.getContext('2d'); for(;;){ c.width=c.height=n; x.fillStyle='#fff'; x.fillRect(0,0,n,n); x.imageSmoothingQuality='high'; const q=Math.min(n/sw,n/sh,3); x.drawImage(src,(n-sw*q)/2,(n-sh*q)/2,sw*q,sh*q); for(const j of [.82,.7,.58]){ const d=c.toDataURL('image/jpeg',j); if(d.length<22000||(j===.58&&n<=240)) return d; } n-=40; } } finally{ URL.revokeObjectURL(u); } }
+async function phPut(id,src,name){ if(src){ if(!PH.m.has(+id)&&PH.m.size>=PH_MAX) throw new Error('The app can hold '+PH_MAX+' product photos'); await db.settings.put({key:'img:'+id,itemId:+id,name:'Photo: '+(name||''),src}); } else await db.settings.delete('img:'+id); await phLoad(); }
+/* choose or take: two inputs, because newer Android phones open only the gallery without "capture" */
+function phAsk(cam,on,many){ const i=document.createElement('input'); i.type='file'; i.accept='image/*'; if(cam) i.setAttribute('capture','environment'); if(many) i.multiple=true; i.style.display='none'; i.id='ph-file'; const o=document.getElementById('ph-file'); if(o) o.remove(); document.body.appendChild(i); i.onchange=()=>{ const F=[...i.files]; i.remove(); if(F.length) on(many?F:F[0]); }; i.click(); }
+
+/* item form */
+function phFormBox(id){ PH.f={id:id||0,src:id?PH.m.get(+id)||'':'',ch:false}; return `<div class="fr"><div class="fg full"><label>Product photo</label><div class="ph-f" id="ph-f">${phBoxHtml()}</div></div></div>`; }
+function phBoxHtml(){ const s=PH.f.src; return `<div class="ph-b">${s?`<img src="${s}" alt="Product photo">`:'<i class="ti ti-photo"></i>'}</div><div class="ph-c">${scnPhone()?'<button type="button" class="btn" onclick="phFormAsk(1)"><i class="ti ti-camera"></i> Take photo</button>':''}<button type="button" class="btn" onclick="phFormAsk(0)"><i class="ti ti-upload"></i> ${s?'Change':'Choose'} picture</button>${s?'<button type="button" class="btn" onclick="phFormSet(\'\')"><i class="ti ti-x"></i> Remove</button>':''}</div>`; }
+function phFormSet(s){ PH.f.src=s; PH.f.ch=true; const e=document.getElementById('ph-f'); if(e){ e.innerHTML=phBoxHtml(); e.dispatchEvent(new Event('change',{bubbles:true})); } }
+function phFormAsk(cam){ phAsk(cam,async f=>{ try{ phFormSet(await phMake(f)); }catch(e){ toast(e.message,'error'); } }); }
+async function phKeep(id,name){ const f=PH.f; PH.f=null; if(!f||!f.ch) return; try{ await phPut(id,f.src,name); }catch(e){ toast('The item is saved, but not its photo. '+e.message,'error'); } }
+async function phCopy(from,to,name){ await phLoad(); const s=PH.m.get(+from); if(s) await phPut(to,s,name); }
+function phBig(id){ const s=PH.m.get(+id); if(s) loyModal(`<div style="text-align:right"><button class="btn btn-sm" onclick="loyClose()" aria-label="Close">✕</button></div><img src="${s}" alt="" style="width:100%;max-width:420px;display:block;margin:8px auto 0">`,460); }
+
+/* all photos on one page */
+async function phAll(){ await phLoad(); PH.items=(await db.items.toArray()).filter(i=>itKind(i)!=='raw').sort((a,b)=>String(a.name).localeCompare(String(b.name))); { const all=new Set((await db.items.toArray()).map(i=>i.id)), gone=[...PH.m.keys()].filter(k=>!all.has(k)); if(gone.length&&all.size){ await db.settings.bulkDelete(gone.map(k=>'img:'+k)); await phLoad(); } }
+  loyModal(`<div class="ph-a"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">Product photos</b><button class="btn btn-sm" onclick="phDone()" aria-label="Close">✕</button></div>
+    <div class="ph-h"><input id="pha-q" type="search" autocomplete="off" placeholder="Search item" oninput="phAllList()"><label><input type="checkbox" id="pha-n" onchange="phAllList()"> Without photo</label></div>
+    <button class="btn" style="width:100%" onclick="phMany()"><i class="ti ti-photo-plus"></i> Add many pictures at once</button><div class="ph-n">Name each picture file like the item name, SKU or barcode, and it goes to the right item.</div><div id="pha-r"></div><div id="pha-l"></div></div>`,560); phAllList(); }
+function phAllList(){ const e=document.getElementById('pha-l'); if(!e) return; const q=v('pha-q').trim().toLowerCase().split(/\s+/).filter(Boolean), no=document.getElementById('pha-n').checked, L=PH.items.filter(i=>(!no||!PH.m.has(i.id))&&q.every(w=>(i.name+' '+(i.sku||'')).toLowerCase().includes(w)));
+  e.innerHTML=`<div class="ph-n">${PH.items.filter(i=>PH.m.has(i.id)).length} of ${PH.items.length} items have a photo</div>`+L.slice(0,200).map(i=>`<div class="ph-row"><span class="ph-b sm">${PH.m.has(i.id)?`<img src="${PH.m.get(i.id)}" alt="">`:'<i class="ti ti-photo"></i>'}</span><b>${esc(i.name)}</b>${scnPhone()?`<button class="btn btn-sm" onclick="phOne(${i.id},1)" aria-label="Take photo"><i class="ti ti-camera"></i></button>`:''}<button class="btn btn-sm" onclick="phOne(${i.id},0)" aria-label="Choose picture"><i class="ti ti-upload"></i></button>${PH.m.has(i.id)?`<button class="btn btn-sm" onclick="phOne(${i.id},-1)" aria-label="Remove photo"><i class="ti ti-x"></i></button>`:''}</div>`).join('')+(L.length>200?'<div class="ph-n">Search to see more items</div>':''); }
+async function phOne(id,how){ const it=PH.items.find(i=>i.id===id); if(how<0){ if(!confirm('Remove the photo of '+it.name+'?')) return; await phPut(id,''); phAllList(); return; } phAsk(how,async f=>{ try{ await phPut(id,await phMake(f),it.name); phAllList(); }catch(e){ toast(e.message,'error'); } }); }
+function phMatch(name,L){ const b=String(name).replace(/\.[a-z0-9]+$/i,'').replace(/\s*\(\d+\)$/,'').trim(), k=nrm(b), lc=b.toLowerCase(), e=L.find(i=>String(i.name).trim().toLowerCase()===lc); if(e||!k) return e||null; const x=scnFind(b,L)||L.find(i=>nrm(i.sku||'')===k)||L.find(i=>nrm(i.name)===k); if(x) return x; if(k.length<6) return null; const P=L.filter(i=>nrm(i.name).startsWith(k)||(nrm(i.name).length>5&&k.startsWith(nrm(i.name)))); return P.length===1?P[0]:null; }
+function phMany(){ phAsk(0,async F=>{ const r=document.getElementById('pha-r'); let n=0; const bad=[]; for(const f of F){ const it=phMatch(f.name,PH.items); if(!it){ bad.push(f.name+' (no item with this name)'); continue; } try{ await phPut(it.id,await phMake(f),it.name); n++; }catch(e){ bad.push(f.name+' ('+e.message+')'); } if(r) r.innerHTML=`<div class="ph-n">Adding ${n} of ${F.length}…</div>`; }
+    if(r) r.innerHTML=`<div class="ph-m ${bad.length?'':'ok'}"><b>${n} photo${n===1?'':'s'} added.</b>${bad.length?` ${bad.length} not added:<br>${bad.slice(0,12).map(esc).join('<br>')}${bad.length>12?'<br>and more':''}`:''}</div>`; phAllList(); },true); }
+function phDone(){ loyClose(); if(cur.mode==='list'&&['items','itemview','pos'].includes(cur.page)) render(); }
+
+/* photo settings: in Settings, and from the Photos button in POS */
+function phSetHtml(){ const S=(id,k,t,h)=>`<div class="fg"><label>${t}</label><select id="${id}">${[['off','Do not show'],['S','Small'],['M','Medium'],['L','Large']].map(([x,l])=>`<option value="${x}" ${PH.set[k]===x?'selected':''}>${l}</option>`).join('')}</select><div class="ph-n">${h}</div></div>`;
+  return `<div class="fr">${S('ph-pos','pos','Photos in POS billing','Size on the item buttons')}${S('ph-list','list','Photos in item lists','Items, item page and item search')}</div>
+   <div class="fr"><div class="fg full"><label>Print photos on</label><div class="ph-k">${PH_DOCS.map(([k,l])=>`<label><input type="checkbox" class="ph-dk" data-k="${k}" ${PH.set.docs[k]?'checked':''}> ${l}</label>`).join('')}</div></div></div>
+   <div class="fr"><div class="fg"><label>Printed photo size</label><select id="ph-mm">${[[10,'10 mm (small)'],[15,'15 mm (medium)'],[20,'20 mm (large)'],[28,'28 mm (extra large)']].map(([x,l])=>`<option value="${x}" ${+PH.set.mm===x?'selected':''}>${l}</option>`).join('')}</select><div class="ph-n">Also used for saved and shared PDFs. POS receipts have no photos.</div></div><div class="fg"></div></div>`; }
+function phFormHtml(){ return `<div class="section-hdr" style="margin-top:18px" id="ph-sec"><i class="ti ti-photo"></i>Product Photos</div>${phSetHtml()}<button type="button" class="btn" style="margin-bottom:8px" onclick="phAll()"><i class="ti ti-photo-plus"></i> Add or change product photos</button>`; }
+async function phSave(){ if(!document.getElementById('ph-pos')) return; const docs={}; document.querySelectorAll('.ph-dk').forEach(c=>{ if(c.checked) docs[c.dataset.k]=true; }); await db.settings.put({key:'img',pos:v('ph-pos'),list:v('ph-list'),mm:+v('ph-mm')||15,docs}); await phLoad(); }
+async function phSetup(){ await phLoad(); loyModal(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:16px">Product photos</b><button class="btn btn-sm" onclick="posNext()" aria-label="Close">✕</button></div>${phSetHtml()}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" style="flex:1" onclick="phAll()"><i class="ti ti-photo-plus"></i> Add photos</button><button class="btn bp" style="flex:1" onclick="phSetupSave()">Save</button></div>`,560); }
+async function phSetupSave(){ await phSave(); posNext(); posPaint(); toast('Photo settings saved'); }
+{ const W=(n,after)=>{ const f=window[n]; if(f) window[n]=async function(){ await phLoad(); return f.apply(this,arguments); }; }; ['listItems','renderItemView','formItem','posLoad','psOpen','loadItemDesc','renderSettings','prlOpen'].forEach(n=>W(n)); phLoad(); }
+{ const st=document.createElement('style'); st.textContent=`.kb-on{background:#d9f2e6!important;outline:2px solid var(--g);outline-offset:-2px}
+img.ph{object-fit:contain;background:#fff;border:1px solid var(--border);border-radius:6px;flex:none;vertical-align:middle}img.ph-li{margin-right:8px;float:left}img.ph-pk{margin-right:8px;border-radius:4px}
+.ph-t{display:flex;align-items:center;justify-content:center;background:#fff;border-radius:6px;overflow:hidden;color:#cbd5e1;font-size:26px;flex:none}.ph-t img{width:100%;height:100%;object-fit:contain;display:block}.ph-t.ph-S{width:44px;height:44px}.ph-t.ph-M{height:88px}.ph-t.ph-L{height:140px}.pos-row .nm img.ph{float:left;margin-right:8px}.pos-grid:has(.ph-L){grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.ph-f{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.ph-b{width:92px;height:92px;border:1px dashed #94a3b8;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:30px;color:#94a3b8;background:#fff;overflow:hidden;flex:none}.ph-b img{width:100%;height:100%;object-fit:contain}.ph-b.sm{width:46px;height:46px;font-size:20px;border-radius:8px}.ph-c{display:flex;gap:8px;flex-wrap:wrap}
+.ph-n{font-size:12px;color:var(--t2);margin:4px 0 6px;line-height:1.4}.ph-h{display:flex;gap:10px;align-items:center;margin:12px 0 10px}.ph-h input[type=search]{flex:1;min-width:0;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px}.ph-h label{display:flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap}.ph-h input[type=checkbox],.ph-k input{width:auto}
+#pha-l{max-height:52vh;overflow:auto}.ph-row{display:flex;gap:8px;align-items:center;padding:7px 2px;border-top:1px solid #eef2f6;font-size:13.5px}.ph-row b{flex:1;min-width:0;font-weight:600}.ph-row .btn{min-width:40px;min-height:38px;justify-content:center}.ph-m{background:#fffbeb;border:1px solid #fcd34d;color:#78350f;border-radius:8px;padding:9px 11px;font-size:12.5px;line-height:1.5}.ph-m.ok{background:#f0fdf4;border-color:#86efac;color:#166534}
+.ph-k{display:flex;flex-wrap:wrap;gap:8px 18px}.ph-k label{display:flex;gap:7px;align-items:center;font-size:13.5px;font-weight:500;color:var(--text);cursor:pointer;margin:0;min-height:30px}`; document.head.appendChild(st); }
 /*mob-js*/
 /* ══════════════════════════════════════════════════════
    MOBILE VIEW — phones only (768px and below). It only rearranges what the pages already draw:

@@ -25,6 +25,11 @@ If you already have lists in Excel or Tally, use **More > Data Import & Export**
 - **A new barcode:** the app asks which item it belongs to. Choose the item once, and it is remembered.
 - The **Scanner** button is next to the **Printer** button. It also has a test, so you can check that your scanner works.
 
+**Product photos (optional)**
+- Add a photo on the item's page, or use **Photos** in **Inventory > Sales Items** to add many pictures at once. Name each picture file like the item name, SKU or barcode.
+- **More > Settings > Product Photos** (or the **Photos** button in POS) sets the photo size in POS and in lists, the documents that print photos, and the printed size.
+- Photos are kept with your records and are part of your backup file.
+
 **A full invoice:** open **Sales > Invoices > New**, choose the customer, add the items and save. Then use **Print**, **Save PDF** or **Share PDF**.
 
 **Quotation or order first:** make a Quotation or Sales Order, then convert it to an invoice or delivery challan from its list. Stock goes out only once.
