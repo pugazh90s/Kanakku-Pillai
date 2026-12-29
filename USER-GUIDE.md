@@ -25,6 +25,14 @@ If you already have lists in Excel or Tally, use **More > Data Import & Export**
 - **A new barcode:** the app asks which item it belongs to. Choose the item once, and it is remembered.
 - The **Scanner** button is next to the **Printer** button. It also has a test, so you can check that your scanner works.
 
+**Printing barcode labels**
+- In **Inventory > Sales Items**, press the barcode button of an item, or tick several items and press **Bulk Print Barcode**.
+- Set the number of labels for each item. **Same as stock** prints one label for each piece in stock.
+- Choose what the label shows, its size and the paper. Rows, columns and pages are worked out for you, and the preview shows the printed page.
+- Press **Print**. In the print window choose **100%** or **Actual size** as the scale, not **Fit to page**, and set the paper size of a label printer to the label's size. **Save PDF** makes the same pages as a file.
+- The label uses the item's barcode, or its SKU when it has none. For items with neither, **Make barcode numbers** creates a number once and saves it on the item.
+- Print one label and scan it before you print many.
+
 **Product photos (optional)**
 - Add a photo on the item's page, or use **Photos** in **Inventory > Sales Items** to add many pictures at once. Name each picture file like the item name, SKU or barcode.
 - **More > Settings > Product Photos** (or the **Photos** button in POS) sets the photo size in POS and in lists, the documents that print photos, and the printed size.
