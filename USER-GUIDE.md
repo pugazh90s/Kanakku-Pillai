@@ -6,7 +6,7 @@
 2. **Fill in Settings** (**More > Settings**): business name, GSTIN, address, state. Add your logo, bank details and UPI ID if you want them on bills. Press **Save Settings**.
    - Your **state** matters. A customer in the same state is charged CGST + SGST, and one in another state is charged IGST.
 3. **Set your bill numbers** in Settings under **Document Numbering**, if you are continuing an old series.
-4. **Add items** in **Inventory > Sales Items**: name, price, GST rate, HSN, opening stock. For barcode billing, put the barcode number in the item's SKU.
+4. **Add items** in **Inventory > Sales Items**: name, price, GST rate, HSN, opening stock. For barcode billing, scan the pack into **Barcode on the pack**.
 5. **Add customers** in **Sales > Customers**.
 
 If you already have lists in Excel or Tally, use **More > Data Import & Export** instead of typing them.
@@ -18,6 +18,12 @@ If you already have lists in Excel or Tally, use **More > Data Import & Export**
 2. For a known customer, type their phone or name. Leave it empty for a walk-in customer.
 3. Choose Cash, UPI, Card or Split, then press **Save and print** (F9).
    - For UPI, a QR code is shown. The app cannot see your bank, so check that the money has arrived before you confirm.
+
+**Scanning barcodes in POS**
+- **Camera:** tap the green camera button beside the search box and allow the camera. Hold the barcode inside the frame. Each time you show a pack, one is added. Use **+** for more of the same item.
+- **External scanner (USB or Bluetooth):** plug it in or pair it, then choose **Scanner > External scanner**. It must type like a keyboard and send Enter after each code, which most scanners already do.
+- **A new barcode:** the app asks which item it belongs to. Choose the item once, and it is remembered.
+- The **Scanner** button is next to the **Printer** button. It also has a test, so you can check that your scanner works.
 
 **A full invoice:** open **Sales > Invoices > New**, choose the customer, add the items and save. Then use **Print**, **Save PDF** or **Share PDF**.
 

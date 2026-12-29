@@ -324,6 +324,7 @@ table.lt thead th,#plOut thead th{cursor:pointer;user-select:none}table.lt thead
   /* bottom navigation */
   #devStrip{display:none}
   #setupBar{padding:10px 14px!important;line-height:1.45}
+  body:has(#pos) #setupBar{display:none!important}
   #setupBar .btn{display:block;width:100%;margin:8px 0 0!important}
   #m-nav{display:flex;flex:none;background:#fff;border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom)}
   #m-nav button{flex:1 1 0;min-width:0!important;min-height:58px!important;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;color:#475569;cursor:pointer}
@@ -5038,6 +5039,7 @@ async function formItem(id,kind) {
     <div class="section-hdr"><i class="ti ti-tag"></i>${ik==='raw'?'Purchase Item Details':'Sales Item Details'}</div>
     <div class="fr"><div class="fg"><label class="r">Item Name</label><input id="i-name" value="${esc(rec.name||'')}"></div>
     <div class="fg"><label>SKU / Code <a href="#" onclick="itemAutoSku();return false" style="font-weight:400;font-size:11px;margin-left:6px">Auto-generate</a></label><input id="i-sku" value="${esc(rec.sku||'')}"></div></div>
+    <div class="fr"><div class="fg"><label>Barcode on the pack</label><div class="i-bc"><input id="i-barcode" autocomplete="off" value="${esc(rec.barcode||'')}" placeholder="Scan or type the number" onkeydown="if(event.key==='Enter') event.preventDefault()"><button type="button" class="btn" onclick="scnOpen({title:'Scan the barcode of this item',on:c=>{ const e=document.getElementById('i-barcode'); e.value=c; e.dispatchEvent(new Event('input',{bubbles:true})); }})"><i class="ti ti-camera"></i> Scan</button></div></div><div class="fg"></div></div>
     <input type="hidden" id="i-kind" value="${ik}">
     <div class="fr"><div class="fg"><label>Unit of Measure</label><select id="i-unit">
       ${['Nos','Kgs','Grams','Ltrs','ML','Box','Pcs','Bag','Mtr','Sqft','Set','Dozen'].map(u=>`<option ${rec.unit===u?'selected':''}>${u}</option>`).join('')}
@@ -5072,6 +5074,7 @@ ${ik==='raw'?`<div class="fr"><div class="fg"><label class="r">Purchase Price (�
 async function saveItem(id) {
   const name = v('i-name');
   if(!name) { toast('Item name required','error'); return; }
+  { const dup=await scnDup(v('i-barcode'),id); if(dup){ toast(dup,'error'); return; } }
   const openStock = id ? undefined : fN(v('i-openstock'));
   const openRate  = id ? undefined : fN(v('i-openrate'));
   const isRaw=v('i-kind')==='raw'; let rawF={};
@@ -5079,7 +5082,7 @@ async function saveItem(id) {
     const changed=!old||fN(old.purchasePrice!=null?old.purchasePrice:old.costPrice)!==pur||fN(old.shipCost)!==sh||fN(old.transCost)!==tr||fN(old.packCost)!==pk;
     rawF={purchasePrice:pur,shipCost:sh,transCost:tr,packCost:pk,costPrice:changed?tot:fN(old.costPrice),sellPrice:0,mrp:null,priceMode:'excl'}; }
   { const pi=document.getElementById('it-tag-in'); if(pi&&pi.value.trim()) itTagAdd(pi.value); }
-  const rec = { name, kind:v('i-kind')||'fg', tags:[..._itags], descr:v('i-descr'), showDesc:!!(document.getElementById('i-showdesc')||{}).checked, sku:v('i-sku'), unit:v('i-unit'), hsn:v('i-hsn'), mrp:fN(v('i-mrp'))||null,
+  const rec = { name, kind:v('i-kind')||'fg', tags:[..._itags], descr:v('i-descr'), showDesc:!!(document.getElementById('i-showdesc')||{}).checked, sku:v('i-sku'), barcode:v('i-barcode').trim(), unit:v('i-unit'), hsn:v('i-hsn'), mrp:fN(v('i-mrp'))||null,
     sellPrice:fN(v('i-sell')), costPrice: id ? fN(v('i-cost')) : (openRate||fN(v('i-cost'))),
     taxRate:v('i-taxRate'), priceMode:v('i-pm')||'excl', minStock:fN(v('i-min')),
     stock: id ? undefined : (openStock||0) };
@@ -8701,20 +8704,20 @@ async function posLoad(){
   POS.day={n:ti.length,t:ti.reduce((a,i)=>a+fN(i.total),0),m}; await posStat(); }
 async function posStat(){ POS.stat=POS.cust?await loyStat(POS.cust.id):null; if(!POS.stat||!POS.stat.member) POS.loy=0; }
 async function renderPOS(){ await psLoad(); await posLoad(); await posDraftBack(); setTimeout(()=>{ posPaint(); posFocus(); },0);
-  return `<div class="pos" id="pos"><div class="pos-l"><div class="pos-bar"><div class="pos-search"><i class="ti ti-barcode"></i><input id="pos-q" autocomplete="off" value="${esc(POS.q)}" placeholder="Scan barcode or type item name, then Enter (3*rice adds 3)" oninput="POS.q=this.value;posGrid()" onkeydown="posKey(event)"><kbd>F2</kbd></div></div>
+  return `<div class="pos" id="pos"><div class="pos-l"><div class="pos-bar"><div class="pos-search"><i class="ti ti-barcode"></i><input id="pos-q" autocomplete="off" value="${esc(POS.q)}" placeholder="Scan barcode or type item name, then Enter (3*rice adds 3)" oninput="POS.q=this.value;posGrid()" onkeydown="posKey(event)"><kbd>F2</kbd><button type="button" class="scn-b" id="scn-go" onclick="scnOpen()" title="Scan with the camera" aria-label="Scan with the camera"><i class="ti ti-camera"></i></button></div></div>
      <div id="pos-tags" class="pos-tags"></div><div id="pos-grid" class="pos-grid"></div><div id="pos-day" class="pos-day"></div></div>
    <div class="pos-r"><div id="pos-cust" class="pos-cust"></div><div id="pos-cart" class="pos-cart"></div><div id="pos-pay" class="pos-pay"></div></div></div>`; }
 function posFocus(){ const e=document.getElementById('pos-q'); if(e&&window.innerWidth>900) e.focus(); }
 async function posSync(){ await posLoad(); if(!document.getElementById('pos')) return; const a=document.activeElement; posGrid(); posDay(); if(!a||!a.closest||!a.closest('.pos-r')) { posCust(); posCart(); posPay(); } }
 function posPaint(){ if(!document.getElementById('pos')) return; posTags(); posGrid(); posCust(); posCart(); posPay(); posDay(); }
-function posMatch(q){ const t=q.trim().toLowerCase().split(/\s+/).filter(Boolean); return POS.items.filter(i=>(!POS.tag||(i.tags||[]).includes(POS.tag))&&t.every(w=>(i.name+' '+(i.sku||'')+' '+(i.hsn||'')+' '+(i.tags||[]).join(' ')).toLowerCase().includes(w))); }
+function posMatch(q){ const t=q.trim().toLowerCase().split(/\s+/).filter(Boolean); return POS.items.filter(i=>(!POS.tag||(i.tags||[]).includes(POS.tag))&&t.every(w=>(i.name+' '+(i.sku||'')+' '+(i.barcode||'')+' '+(i.hsn||'')+' '+(i.tags||[]).join(' ')).toLowerCase().includes(w))); }
 function posQ(){ const m=/^\s*(\d+(?:\.\d+)?)\s*[*xX]\s*(.*)$/.exec(POS.q); return m?{n:+m[1],q:m[2]}:{n:1,q:POS.q}; }
 function posTags(){ const e=document.getElementById('pos-tags'), n={}; POS.items.forEach(i=>(i.tags||[]).forEach(t=>n[t]=(n[t]||0)+1)); const L=Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,14).map(x=>x[0]);
   if(!e) return; e.innerHTML=L.length?['',...L].map(t=>`<button type="button" class="pos-chip ${POS.tag===t?'on':''}" data-t="${esc(t)}">${esc(t||'All')}</button>`).join(''):''; e.querySelectorAll('button').forEach(b=>b.onclick=()=>{ POS.tag=b.dataset.t; posTags(); posGrid(); }); }
 function posGrid(){ const e=document.getElementById('pos-grid'); if(!e) return; const L=posMatch(posQ().q).slice(0,60), q=new Map(); POS.cart.forEach(r=>q.set(r.itemId,(q.get(r.itemId)||0)+fN(r.qty)));
   e.innerHTML=L.map((i,k)=>{ const st=fN(i.stock), c=q.get(i.id); return `<button type="button" class="pos-tile ${k===0&&POS.q.trim()?'first':''}" onclick="posAdd(${i.id})"><span class="nm">${esc(i.name)}</span><span class="pr">${fmt(r2(prlPrice(i)))}</span><span class="st ${st<=0?'out':fN(i.minStock)>0&&st<=fN(i.minStock)?'low':''}">${st<=0?'No stock':fmtQty(st)+' '+esc(i.unit||'Nos')+' left'}</span>${c?`<span class="q">${fmtQty(c)}</span>`:''}</button>`; }).join('')||'<div class="pos-none">No sales item matches</div>'; }
 function posKey(ev){ if(ev.key==='Escape'){ POS.q=''; ev.target.value=''; posGrid(); return; } if(ev.key!=='Enter') return; ev.preventDefault(); let {n,q}=posQ(); q=q.trim(); if(!q) return;
-  const lc=q.toLowerCase(), hit=POS.items.find(i=>String(i.sku||'').trim().toLowerCase()===lc)||POS.items.find(i=>String(i.name).trim().toLowerCase()===lc)||posMatch(q)[0]; if(!hit){ toast('No item found for "'+q+'"','error'); ev.target.select(); return; }
+  const lc=q.toLowerCase(), hit=scnFind(q)||POS.items.find(i=>String(i.name).trim().toLowerCase()===lc)||posMatch(q)[0]; if(!hit&&/^\d{8,14}$/.test(q)){ scnUnknown(q,n); return; } if(!hit){ toast('No item found for "'+q+'"','error'); ev.target.select(); return; }
   posAdd(hit.id,n); }
 function posAdd(id,n=1){ const it=POS.items.find(i=>i.id===id); if(!it||!(n>0)) return; const price=r2(prlPrice(it)); if(!(price>0)) toast('No selling price on this item. Type the price in the bill.','warn');
   let r=POS.cart.find(x=>x.itemId===id); if(r) r.qty=fmtQty(fN(r.qty)+n); else POS.cart.push(r={itemId:id,desc:it.name,qty:n,rate:price||'',tax:String(it.taxRate||0),mrp:it.mrp||'',unit:it.unit||'',hsn:it.hsn||'',own:''});
@@ -8764,7 +8767,7 @@ function posPay(){ const e=document.getElementById('pos-pay'); if(!e) return; if
     <div id="pos-chg" class="pos-chg"></div>
     <button type="button" class="pos-go" onclick="posSave(true)" ${POS.cart.length?'':'disabled'}>${POS.mode==='UPI'?'<i class="ti ti-qrcode"></i> Show UPI QR':'<i class="ti ti-printer"></i> Save and print'} <kbd>F9</kbd></button>
     <div class="pos-more"><button type="button" class="btn btn-sm" onclick="posSave(false)" ${POS.cart.length?'':'disabled'}>Save only</button><button type="button" class="btn btn-sm" onclick="posHold()" ${POS.cart.length?'':'disabled'}>Hold <kbd>F8</kbd></button><button type="button" class="btn btn-sm" onclick="posHeldOpen()" ${held.length?'':'disabled'}>Held bills (${held.length})</button><button type="button" class="btn btn-sm" onclick="posClear()" ${POS.cart.length?'':'disabled'}>Clear</button>
-      <select onchange="posSetPref('size',this.value)" title="Print size" aria-label="Print size">${[['58','58 mm receipt'],['80','80 mm receipt'],['A4','A4 invoice']].map(([k,l])=>`<option value="${k}" ${posSize()===k?'selected':''}>${l}</option>`).join('')}</select><button type="button" class="btn btn-sm" onclick="posPrnSetup()"><i class="ti ti-settings"></i> Printer: ${PRN_NAME[posPref('prn','')]||'not set'}</button></div>`; posChange(); posDraft(); }
+      <select onchange="posSetPref('size',this.value)" title="Print size" aria-label="Print size">${[['58','58 mm receipt'],['80','80 mm receipt'],['A4','A4 invoice']].map(([k,l])=>`<option value="${k}" ${posSize()===k?'selected':''}>${l}</option>`).join('')}</select><button type="button" class="btn btn-sm" onclick="posPrnSetup()"><i class="ti ti-settings"></i> Printer: ${PRN_NAME[posPref('prn','')]||'not set'}</button><button type="button" class="btn btn-sm" onclick="scnSetup()"><i class="ti ti-barcode"></i> Scanner: ${scnMode()==='ext'?'External':'Camera'}</button></div>`; posChange(); posDraft(); }
 function posNotes(t){ const s=new Set(); [50,100,200,500,2000].forEach(n=>{ const x=Math.ceil(t/n)*n; if(x>t) s.add(x); }); return t>0?[...s].sort((a,b)=>a-b).slice(0,3):[]; }
 function posDue(T){ const c=x=>r2(Math.max(0,fN(x))); let L=[]; if(POS.mode==='Credit') L=[]; else if(POS.mode==='Split') L=['Cash','UPI','Card'].map(m=>[m,c(POS.split[m])]).filter(x=>x[1]>0); else if(POS.mode==='Cash') L=[['Cash',POS.recv===''?T.total:c(POS.recv)]]; else L=[[POS.mode,T.total]];
   const got=r2(L.reduce((a,x)=>a+x[1],0)); let change=0; if(got>T.total){ change=r2(got-T.total); const k=L.find(x=>x[0]==='Cash'); if(!k||k[1]<change) return {L,got,change,bad:'The UPI and card amounts are more than the bill'}; k[1]=r2(k[1]-change); } return {L:L.filter(x=>x[1]>0),got,change,left:r2(Math.max(0,T.total-got))}; }
@@ -8950,6 +8953,116 @@ const psSetParts=parts=>{ window._paperParts=parts.length>1?{html:window._paperH
 let _psFitN=0;
 async function psFitView(){ const n=++_psFitN, m=window._paper, src=window._paperHtml, parts=psParts()||[src]; if(src==null||parts.length>60) return; const S=[]; for(const p of parts){ S.push(await psFit(p,m)); if(n!==_psFitN||src!==window._paperHtml) return; }
   const host=document.getElementById('paperHost'); if(!host||!S.some(s=>s>1)) return; const H=parts.map((h,i)=>psZoom(h,S[i])); host.innerHTML=paperBodyHtml(H.length===1?H[0]:H.map((h,i)=>i<H.length-1?`<div style="page-break-after:always;break-after:page">${h}</div>`:`<div>${h}</div>`).join(''),m); }
+/* ══════════════════════════════════════════════════════
+   BARCODE SCANNING — phone or computer camera, or an external scanner that types like a keyboard (USB or Bluetooth).
+   Camera pictures are read on this device and are never saved or sent anywhere.
+══════════════════════════════════════════════════════ */
+const SCN={s:null,run:0,last:'',seen:0,cand:'',opt:null,det:null,n:0,cv:null,ac:null};
+const SCN_LIB=['https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js','sha384-0ASr5PEWAMtTnWsn0PzKmioHVDA4+QqFiJr94io/0DCrGP6E1gRAmbO6O8y5WZW9'];
+const SCN_FMT=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'];
+const scnMode=()=>posPref('scan','cam')==='ext'?'ext':'cam', scnPhone=()=>/Android|iPhone|iPad/i.test(navigator.userAgent), scnDev=()=>scnPhone()?'phone':'computer';
+/* 12-digit UPC, 13-digit EAN and 14-digit GTIN of one product differ only by leading zeros */
+const scnKey=c=>{ c=String(c||'').trim().toLowerCase(); return /^(\d{8}|\d{12,14})$/.test(c)?c.padStart(14,'0'):c; };
+const scnCodes=i=>[i.sku,...String(i.barcode||'').split(',')].map(scnKey).filter(Boolean);
+function scnFind(c,L){ const k=scnKey(c); return k?(L||POS.items).find(i=>String(i.barcode||'').split(',').map(scnKey).includes(k))||(L||POS.items).find(i=>scnKey(i.sku)===k)||null:null; }
+async function scnDup(codes,id){ const L=(await db.items.toArray()).filter(i=>i.id!==id); for(const c of String(codes||'').split(',')){ const h=scnFind(c,L); if(h) return `Barcode ${c.trim()} is already on ${h.name}`; } return ''; }
+function scnBeep(ok){ if(posPref('beep','1')!=='1') return; try{ navigator.vibrate&&navigator.vibrate(ok?60:[60,60,60]); }catch(e){}
+  try{ const A=SCN.ac||(SCN.ac=new (window.AudioContext||window.webkitAudioContext)()); if(A.state==='suspended') A.resume(); const o=A.createOscillator(), g=A.createGain(), t=A.currentTime; o.frequency.value=ok?1760:330; g.gain.setValueAtTime(.12,t); g.gain.exponentialRampToValueAtTime(.001,t+(ok?.12:.3)); o.connect(g).connect(A.destination); o.start(t); o.stop(t+(ok?.13:.31)); }catch(e){} }
+
+/* one scanned code, from any scanner */
+function posScan(code){ code=String(code||'').trim(); if(!code) return; const m=/^\s*(\d+(?:\.\d+)?)\s*[*xX]\s*$/.exec(POS.q), n=m?+m[1]:1, hit=scnFind(code); scnBeep(!!hit);
+  if(hit){ posAdd(hit.id,n); scnLast(hit.id); return; }
+  if(/^(upi:|https?:)/i.test(code)){ toast('This is a payment or web QR code, not a product barcode','error'); return; }
+  scnUnknown(code,n); }
+function scnUnknown(code,n){ SCN.unk={code,n:n||1}; loyModal(`<div class="scn-u"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">New barcode</b><button class="btn btn-sm" onclick="loyClose();posFocus()" aria-label="Close">✕</button></div>
+   <p>Barcode <b>${esc(code)}</b> is not saved on any item yet. Choose its item once, and the next scan adds it to the bill.</p>
+   <input id="scn-q" type="search" autocomplete="off" placeholder="Search item name" oninput="scnList()"><div id="scn-l"></div>
+   <button class="btn" style="width:100%;margin-top:10px" onclick="scnNew()"><i class="ti ti-plus"></i> Make a new item with this barcode</button></div>`,460); scnList(); const q=document.getElementById('scn-q'); if(q&&window.innerWidth>900) q.focus(); }
+function scnList(){ const e=document.getElementById('scn-l'), t=v('scn-q').trim().toLowerCase().split(/\s+/).filter(Boolean); if(!e) return; const L=POS.items.filter(i=>t.every(w=>(i.name+' '+(i.sku||'')).toLowerCase().includes(w))).slice(0,40);
+  e.innerHTML=L.map(i=>`<button type="button" onclick="scnLink(${i.id})"><span>${esc(i.name)}${i.barcode?`<small>Has barcode ${esc(i.barcode)}</small>`:''}</span><b>${fmt(r2(prlPrice(i)))}</b></button>`).join('')||'<div class="pos-none">No sales item matches</div>'; }
+async function scnLink(id){ const u=SCN.unk; if(!u) return; SCN.unk=null; const it=await db.items.get(id); if(!it) return; await db.items.update(id,{barcode:[...String(it.barcode||'').split(',').map(x=>x.trim()).filter(Boolean),u.code].join(', ')}); await posLoad(); loyClose(); posAdd(id,u.n); scnLast(id); toast('Barcode saved on '+it.name); }
+function scnNew(){ const u=SCN.unk; if(!u) return; loyClose(); scnClose(); newForm('inventory','items'); let k=0; const f=()=>{ const e=document.getElementById('i-barcode'); if(e){ e.value=u.code; e.dispatchEvent(new Event('input',{bubbles:true})); document.getElementById('i-name').focus(); toast('Save the item, then open POS again. Your bill is kept.'); } else if(k++<40) setTimeout(f,50); }; f(); }
+
+/* camera */
+function scnErr(e){ const n=e&&e.name, d=scnDev();
+  if(!window.isSecureContext||!navigator.mediaDevices) return 'The browser allows the camera only on a secure https link. Open the app from its https link.';
+  if(n==='NotAllowedError'||n==='SecurityError') return scnPhone()?'The camera is not allowed for this app. Tap the icon beside the web address, open Permissions, allow Camera, then try again. If it is still blocked, allow Camera for the browser in the phone settings.':'The camera is not allowed for this app. Click the icon beside the web address, allow Camera, then try again.';
+  if(n==='NotFoundError'||n==='OverconstrainedError') return 'No camera was found on this '+d+'. You can use an external scanner.';
+  if(n==='NotReadableError'||n==='AbortError') return 'Another app is using the camera. Close that app, then try again.';
+  return 'The camera did not start. '+((e&&e.message)||''); }
+function scnLib(){ return SCN.lib||(SCN.lib=new Promise((ok,no)=>{ if(window.ZXing) return ok(); const s=document.createElement('script'); s.src=SCN_LIB[0]; s.integrity=SCN_LIB[1]; s.crossOrigin='anonymous'; s.onload=()=>ok(); s.onerror=()=>{ s.remove(); SCN.lib=null; no(new Error('The barcode reader could not be loaded. Check the internet connection once, then try again.')); }; document.head.appendChild(s); })); }
+async function scnReader(){ if(SCN.det) return SCN.det;
+  if('BarcodeDetector' in window) try{ const f=(await BarcodeDetector.getSupportedFormats()).filter(x=>SCN_FMT.includes(x)); if(f.includes('ean_13')&&f.includes('code_128')){ const d=new BarcodeDetector({formats:f}); return SCN.det=async vd=>{ const b=vd.getBoundingClientRect(), A=await d.detect(vd), W=vd.videoWidth/2, H=vd.videoHeight/2, far=x=>{ const r=x.boundingBox; return r?Math.hypot(r.x+r.width/2-W,r.y+r.height/2-H):0; }; A.sort((a,b)=>far(a)-far(b)); return A[0]?{t:A[0].rawValue,f:A[0].format}:null; }; } }catch(e){ console.warn('barcode reader',e); }
+  await scnLib(); const Z=window.ZXing, R=new Z.MultiFormatReader(), F=Z.BarcodeFormat; R.setHints(new Map([[Z.DecodeHintType.POSSIBLE_FORMATS,[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.CODE_39,F.ITF,F.QR_CODE]],[Z.DecodeHintType.TRY_HARDER,true]]));
+  return SCN.det=async vd=>{ const vw=vd.videoWidth, vh=vd.videoHeight, k=Math.max(vd.clientWidth/vw,vd.clientHeight/vh)||1, sw=Math.min(vw,vd.clientWidth/k), sh=Math.min(vh,vd.clientHeight/k), turn=SCN.n%3===2, w=turn?sh*.9:sw*.92, h=Math.min(turn?sw*.6:sh*.6,w*.7), W=Math.round(Math.min(960,Math.max(480,w))), H=Math.round(W*h/w);
+    const c=SCN.cv||(SCN.cv=document.createElement('canvas')); c.width=W; c.height=H; const x=c.getContext('2d',{willReadFrequently:true}); x.setTransform(1,0,0,1,0,0); if(turn){ x.translate(W/2,H/2); x.rotate(-Math.PI/2); x.drawImage(vd,(vw-h)/2,(vh-w)/2,h,w,-H/2,-W/2,H,W); } else x.drawImage(vd,(vw-w)/2,(vh-h)/2,w,h,0,0,W,H);
+    const p=x.getImageData(0,0,W,H).data, L=new Uint8ClampedArray(W*H); for(let i=0,j=0;i<L.length;i++,j+=4) L[i]=(p[j]*77+p[j+1]*150+p[j+2]*29)>>8;
+    try{ const r=R.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(L,W,H)))); return {t:r.getText(),f:F[r.getBarcodeFormat()].toLowerCase()}; }catch(e){ return null; } finally{ R.reset(); } }; }
+function scnStop(){ SCN.run++; if(SCN.s){ SCN.s.getTracks().forEach(t=>t.stop()); SCN.s=null; } }
+function scnClose(){ scnStop(); const e=document.getElementById('scn'); if(e) e.remove(); SCN.opt=null; if(document.getElementById('pos')) posFocus(); }
+async function scnOpen(o){ scnClose(); SCN.opt=o||{}; SCN.last=''; SCN.cand=''; try{ SCN.ac=SCN.ac||new (window.AudioContext||window.webkitAudioContext)(); SCN.ac.resume(); }catch(e){}
+  const d=document.createElement('div'); d.id='scn'; d.innerHTML=`<div class="bx" role="dialog" aria-label="Scan barcode"><div class="hd"><b>${SCN.opt.title||'Scan barcode'}</b><button type="button" id="scn-tor" hidden onclick="scnTorch()"><i class="ti ti-bulb"></i> Light</button><button type="button" id="scn-sw" hidden onclick="scnSwitch()"><i class="ti ti-camera-rotate"></i> Camera</button><button type="button" id="scn-set" onclick="scnClose();scnSetup()" aria-label="Scanner settings"><i class="ti ti-settings"></i></button><button type="button" onclick="scnClose()" aria-label="Close">✕</button></div>
+    <div class="vw"><video id="scn-v" playsinline muted autoplay></video><div class="fr0"></div><div id="scn-m" class="ms">Starting the camera…</div></div><div id="scn-b" class="ft"></div></div>`; document.body.appendChild(d); if(SCN.opt.on) document.getElementById('scn-set').hidden=true; scnFoot(); await scnStart(); }
+async function scnStart(){ scnStop(); const run=SCN.run, M=(t,bad)=>{ const e=document.getElementById('scn-m'); if(e){ e.className='ms'+(bad?' bad':''); e.innerHTML=t; } }; M('Starting the camera…');
+  try{ if(!window.isSecureContext||!navigator.mediaDevices) throw new Error(''); const rd=scnReader(); rd.catch(()=>{}); const id=posPref('cam',''), sz={width:{ideal:1280},height:{ideal:720}}; let s;
+    try{ s=await navigator.mediaDevices.getUserMedia({audio:false,video:id?{deviceId:{exact:id},...sz}:{facingMode:{ideal:'environment'},...sz}}); }catch(e){ if(!id||!/NotFound|Overconstrained/.test(e.name)) throw e; posSetPref('cam',''); s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},...sz}}); }
+    if(run!==SCN.run||!document.getElementById('scn')){ s.getTracks().forEach(t=>t.stop()); return; }
+    SCN.s=s; const vd=document.getElementById('scn-v'), tr=s.getVideoTracks()[0], cap=tr.getCapabilities?tr.getCapabilities():{}; vd.srcObject=s; await vd.play().catch(()=>{}); SCN.lit=false; document.getElementById('scn-tor').hidden=!cap.torch;
+    if((cap.focusMode||[]).includes('continuous')) tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+    navigator.mediaDevices.enumerateDevices().then(L=>{ const e=document.getElementById('scn-sw'); if(e) e.hidden=L.filter(x=>x.kind==='videoinput').length<2; });
+    tr.onended=()=>{ if(run===SCN.run) M('The camera stopped. <button type="button" onclick="scnStart()">Start again</button>',1); };
+    const read=await rd; if(run!==SCN.run) return; M('Hold the barcode inside the frame'); scnLoop(run,vd,read); }
+  catch(e){ if(run!==SCN.run) return; console.warn('camera',e); scnStop(); M(esc(/barcode reader/.test(e.message)?e.message:scnErr(e))+'<br><button type="button" onclick="scnStart()">Try again</button> <button type="button" onclick="scnClose();scnSetup()">Scanner settings</button>',1); } }
+async function scnLoop(run,vd,read){ while(run===SCN.run){ const t0=performance.now();
+    if(document.getElementById('ly-modal')) SCN.seen=Date.now();                                  // a question is open: wait for the answer
+    else if(vd.readyState>1&&vd.videoWidth){ SCN.n++; let r=null; try{ r=await read(vd); }catch(e){ if(!SCN.warn){ SCN.warn=1; console.warn('barcode read',e); } if('BarcodeDetector' in window&&!SCN.fb){ SCN.fb=1; const B=window.BarcodeDetector; SCN.det=null; delete window.BarcodeDetector; try{ read=await scnReader(); }catch(x){} window.BarcodeDetector=B; } }
+      if(run!==SCN.run) return; if(r&&r.t) scnGot(r.t.trim(),r.f||''); }
+    await new Promise(z=>setTimeout(z,Math.max(30,110-(performance.now()-t0)))); } }
+/* the same barcode counts again only after it has left the picture for a moment */
+function scnGot(t,f){ const now=Date.now(); if(t===SCN.last&&now-SCN.seen<1300){ SCN.seen=now; return; }
+  if(!/^(ean|upc|qr)/.test(f)){ if(t.length<4) return; if(SCN.cand!==t||now-SCN.candAt>1500){ SCN.cand=t; SCN.candAt=now; return; } } SCN.cand='';
+  SCN.last=t; SCN.seen=now; const o=SCN.opt||{}; const x=document.querySelector('#scn .fr0'); if(x){ x.classList.remove('ok'); void x.offsetWidth; x.classList.add('ok'); }
+  if(o.on){ scnBeep(true); scnClose(); o.on(t); } else posScan(t); }
+async function scnTorch(){ const t=SCN.s&&SCN.s.getVideoTracks()[0]; if(!t) return; try{ await t.applyConstraints({advanced:[{torch:!SCN.lit}]}); SCN.lit=!SCN.lit; }catch(e){ toast('The light could not be switched on','error'); } }
+async function scnSwitch(){ const L=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='videoinput'), c=SCN.s&&SCN.s.getVideoTracks()[0].getSettings().deviceId, k=L.findIndex(x=>x.deviceId===c), n=L[(k+1)%L.length]; if(n){ posSetPref('cam',n.deviceId); scnStart(); } }
+function scnLast(id){ SCN.it=id; scnFoot(); }
+function scnQty(d){ const k=POS.cart.findIndex(r=>r.itemId===SCN.it); if(k<0) return; posSet(k,'qty',fmtQty(fN(POS.cart[k].qty)+d)); scnFoot(); }
+function scnFoot(){ const e=document.getElementById('scn-b'); if(!e) return; if((SCN.opt||{}).on){ e.innerHTML=''; return; } const r=POS.cart.find(x=>x.itemId===SCN.it), n=POS.cart.reduce((a,x)=>a+fN(x.qty),0);
+  e.innerHTML=(r?`<div class="it"><div><b>${esc(r.desc)}</b><span>₹${r.rate||0} each</span></div><button type="button" onclick="scnQty(-1)" aria-label="Less">−</button><strong>${fmtQty(r.qty)}</strong><button type="button" onclick="scnQty(1)" aria-label="More">+</button></div>`:'')+`<div class="dn"><span>${POS.cart.length?`${fmtQty(n)} qty <b>${fmt(posTotals().total)}</b>`:'Scan the first item'}</span><button type="button" class="btn bp" onclick="scnDone()">${POS.cart.length?'Done, view bill':'Close'}</button></div>`; }
+function scnDone(){ const go=POS.cart.length; scnClose(); if(go&&window.innerWidth<=768&&typeof mCart==='function') mCart(true); }
+document.addEventListener('visibilitychange',()=>{ if(!document.getElementById('scn')) return; if(document.hidden) scnStop(); else scnStart(); });
+
+/* scanner settings, kept on this device */
+function scnSetup(){ const m=scnMode(), d=scnDev(), card=(k,t,s)=>`<div class="pc ${m===k?'on':''}"><div style="flex:1"><b>${t}</b>${m===k?' <span class="u">In use</span>':''}<div class="sm" style="text-align:left">${s}</div></div>${m===k?'':`<button class="btn btn-sm bp" onclick="scnPick('${k}')">Use</button>`}</div>`;
+  loyModal(`<div class="upi"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">Barcode scanner</b><button class="btn btn-sm" onclick="posNext()" aria-label="Close">✕</button></div>
+   ${card('cam','Camera of this '+d,'Tap the camera button beside the search box and hold the barcode in front of the camera.')}
+   ${card('ext','External scanner','A USB or Bluetooth scanner that types like a keyboard. Plug it in, or pair it in the Bluetooth settings of this '+d+'. Then just scan. Set it to send Enter after each code, which most scanners already do.')}
+   ${m==='cam'?`<div class="fg" id="scn-cams" style="text-align:left;margin-top:12px;display:none"><label>Camera</label><select onchange="posSetPref('cam',this.value)"></select></div><button class="not" onclick="loyClose();scnOpen({title:'Test the camera',on:scnTest})">Test the camera</button>`
+     :`<div class="fg" style="text-align:left;margin-top:12px"><label>Test: click here and scan any barcode</label><input id="scn-t" autocomplete="off" inputmode="none" onkeydown="if(event.key==='Enter'||event.key==='Tab'){ event.preventDefault(); scnTell(this.value); this.value=''; }"></div>`}
+   <div id="scn-r"></div><label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin-top:12px;cursor:pointer"><input type="checkbox" style="width:auto" ${posPref('beep','1')==='1'?'checked':''} onchange="posSetPref('beep',this.checked?'1':'0')"> Beep when a barcode is read</label></div>`,460);
+  const t=document.getElementById('scn-t'); if(t) t.focus();
+  if(m==='cam'&&navigator.mediaDevices&&navigator.mediaDevices.enumerateDevices) navigator.mediaDevices.enumerateDevices().then(L=>{ const w=document.getElementById('scn-cams'); L=L.filter(x=>x.kind==='videoinput'&&x.deviceId&&x.label); if(!w||L.length<2) return; const c=posPref('cam',''); w.style.display=''; w.querySelector('select').innerHTML='<option value="">Choose automatically</option>'+L.map(x=>`<option value="${esc(x.deviceId)}" ${x.deviceId===c?'selected':''}>${esc(x.label)}</option>`).join(''); }).catch(()=>{}); }
+function scnPick(k){ posSetPref('scan',k); scnBtn(); if(document.getElementById('pos')) posPay(); scnSetup(); }
+function scnTest(c){ scnSetup(); scnTell(c); }
+function scnTell(c){ c=String(c||'').trim(); const e=document.getElementById('scn-r'); if(!e||!c) return; const h=scnFind(c); e.innerHTML=`<div class="nt" style="text-align:left">Read <b>${esc(c)}</b>. ${h?'It is on <b>'+esc(h.name)+'</b>.':'It is not saved on any item yet.'}</div>`; }
+function scnBtn(){ const b=document.getElementById('scn-go'); if(!b) return; const x=scnMode()==='ext', t=x?'Scanner settings':'Scan with the camera'; b.innerHTML=`<i class="ti ti-${x?'settings':'camera'}"></i>`; b.title=t; b.setAttribute('aria-label',t); b.onclick=x?scnSetup:()=>scnOpen(); }
+{ const pf=window.posFocus; window.posFocus=function(){ if(scnMode()!=='ext'||window.innerWidth>900) return pf.apply(this,arguments); const e=document.getElementById('pos-q'); if(!e||document.getElementById('ly-modal')) return; e.setAttribute('inputmode','none'); e.focus({preventScroll:true}); };   // on a phone the scanner needs the box, not the on-screen keyboard
+  const pp=window.posPaint; window.posPaint=function(){ const x=pp.apply(this,arguments); scnBtn(); return x; };
+  document.addEventListener('pointerdown',e=>{ if(e.target.id==='pos-q'&&e.target.getAttribute('inputmode')){ e.target.removeAttribute('inputmode'); if(document.activeElement===e.target) e.target.blur(); } },true); }
+/* an external scanner types very fast and ends with Enter: catch it wherever the cursor is, so a code never lands in the amount box or presses a button */
+{ let b='', at=0, el=null, was=''; document.addEventListener('keydown',e=>{ if(!cur||cur.page!=='pos'||!document.getElementById('pos')||document.getElementById('ly-modal')||document.getElementById('scn')||e.ctrlKey||e.altKey||e.metaKey||e.isComposing) { b=''; return; } const now=performance.now(), k=e.key;
+  if(k&&k.length===1){ if(!b||now-at>80){ b=''; el=document.activeElement; was=el&&'value' in el?el.value:null; } b+=k; at=now; return; }
+  if(k==='Shift') return; if((k==='Enter'||k==='Tab')&&b.length>=4&&now-at<=150){ const c=b.trim(); b=''; if(!scnFind(c)&&!/^\d{8,14}$/.test(c)) return; e.preventDefault(); e.stopImmediatePropagation(); if(el&&el.isConnected&&was!==null&&/^(INPUT|TEXTAREA)$/.test(el.tagName)&&el.value!==was){ el.value=was; el.dispatchEvent(new Event('input',{bubbles:true})); } posScan(c); return; } b=''; },true); }
+{ const st=document.createElement('style'); st.textContent=`.scn-b{border:0;background:var(--g);color:#fff;border-radius:7px;min-width:44px;height:36px;margin-right:-5px;font-size:20px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}.scn-b i{color:#fff!important}
+#scn{position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,.7);display:flex;align-items:center;justify-content:center}#scn .bx{background:#0b1220;color:#fff;width:min(720px,100%);height:min(640px,100%);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+#scn .hd{display:flex;gap:8px;align-items:center;padding:10px 12px}#scn .hd b{flex:1;font-size:16px}#scn .hd button,#scn .ms button{background:#1e293b;color:#fff;border:1px solid #475569;border-radius:9px;min-height:42px;min-width:42px;padding:0 12px;font-size:14px;cursor:pointer}#scn [hidden]{display:none!important}
+#scn .vw{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}#scn video{width:100%;height:100%;object-fit:cover;display:block}#scn .fr0{position:absolute;left:50%;top:46%;width:min(82%,440px);height:min(42%,210px);transform:translate(-50%,-50%);border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.35);pointer-events:none}#scn .fr0.ok{animation:scnok .7s}@keyframes scnok{0%,60%{border-color:#22c55e;background:rgba(34,197,94,.28)}}
+#scn .ms{position:absolute;left:12px;right:12px;bottom:12px;text-align:center;font-size:14px;line-height:1.45}#scn .ms.bad{top:50%;bottom:auto;transform:translateY(-50%);background:#fff;color:#0f172a;border-radius:12px;padding:16px}#scn .ms.bad button{margin-top:12px}
+#scn .ft{background:#fff;color:#0f172a}#scn .it{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid #e2e8f0}#scn .it div{flex:1;min-width:0}#scn .it div b{display:block;font-size:14.5px}#scn .it span{font-size:12.5px;color:#475569}#scn .it button{width:44px;height:44px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;font-size:21px;color:#0f172a;cursor:pointer}#scn .it strong{min-width:30px;text-align:center;font-size:17px}
+#scn .dn{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));font-size:13.5px}#scn .dn b{display:block;font-size:19px}#scn .dn .btn{min-height:46px;padding:0 20px;font-size:15px}
+@media(max-width:768px){#scn .bx{border-radius:0;height:100%}#scn .vw{max-height:125vw}#scn .ft{margin-top:auto}}
+.scn-u p{font-size:13.5px;line-height:1.5;margin:10px 0}.scn-u input{width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px}#scn-l{max-height:38vh;overflow:auto;margin-top:8px;border:1px solid #e2e8f0;border-radius:8px}#scn-l button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:8px 12px;border:0;border-bottom:1px solid #eef2f6;background:#fff;color:#0f172a;text-align:left;font-size:14px;cursor:pointer}#scn-l small{display:block;color:#64748b;font-size:11.5px}
+.i-bc{display:flex;gap:8px}.i-bc input{flex:1;min-width:0}`; document.head.appendChild(st); }
 /*mob-js*/
 /* ══════════════════════════════════════════════════════
    MOBILE VIEW — phones only (768px and below). It only rearranges what the pages already draw:
@@ -9083,7 +9196,7 @@ async function psFitView(){ const n=++_psFitN, m=window._paper, src=window._pape
   /* ── phone Back button: closes what is open, then goes back page by page, instead of leaving the app ── */
   const key=c=>[c.page,c.id||''].join('|'); let last=null, idx=0, skip=0, popping=false;
   function track(){ if(!on()) return; const st={sb:1,sec:cur.sec,page:cur.page,mode:cur.mode,id:cur.id||null}, k=key(st)+st.mode; try{ if(last===null){ history.replaceState({...st,i:0},''); } else if(popping||k===last.k||last.mode==='form'){ history.replaceState({...st,i:idx},''); } else { idx++; history.pushState({...st,i:idx},''); } }catch(e){} last={k,mode:cur.mode}; popping=false; }
-  function overlay(){ if(closeSheet()) return true; const o=document.querySelector('.m-bar.m-open'); if(o){ o.classList.remove('m-open'); return true; } if($('ly-modal')){ if(typeof waClose==='function') waClose(); loyClose(); return true; } if($('printArea').style.display==='block'){ closeSlip(); return true; } if($('sb').classList.contains('open')){ closeMenu(); return true; } if(cnt().classList.contains('m-sel')){ selMode(false); return true; } if($('pos')&&$('pos').classList.contains('m-cart')){ mCart(false); return true; } return false; }
+  function overlay(){ if(closeSheet()) return true; if($('scn')&&!$('ly-modal')){ scnClose(); return true; } const o=document.querySelector('.m-bar.m-open'); if(o){ o.classList.remove('m-open'); return true; } if($('ly-modal')){ if(typeof waClose==='function') waClose(); loyClose(); return true; } if($('printArea').style.display==='block'){ closeSlip(); return true; } if($('sb').classList.contains('open')){ closeMenu(); return true; } if(cnt().classList.contains('m-sel')){ selMode(false); return true; } if($('pos')&&$('pos').classList.contains('m-cart')){ mCart(false); return true; } return false; }
   window.addEventListener('popstate',e=>{ if(skip){ skip--; return; } const s=e.state; if(!s||!s.sb||!on()) return; if(s.i>=idx) { idx=s.i; } else if(overlay()||!leaveOk()){ skip++; history.go(idx-s.i); return; }
     idx=s.i; dirty=false; const same=s.mode!=='form'&&key(s)+s.mode===last.k; if(same&&s.i>0){ history.back(); return; } popping=true; if(s.mode==='form'){ cur={sec:s.sec,page:s.page,mode:'form',id:s.id}; backToList(); } else { cur={sec:s.sec,page:s.page,mode:'list',id:s.id}; formRows=[{desc:'',qty:1,rate:'',tax:'0',amt:0}]; gstMode='incl'; closeMenu(); render(); } });
 })();

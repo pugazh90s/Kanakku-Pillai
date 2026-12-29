@@ -1,6 +1,6 @@
 /* Kanakku Pillai: keeps the app and its libraries on the device, so it opens without internet.
    The app page is fetched fresh when online, so users get new versions; the saved copy is used when offline. */
-const CACHE = 'kanakku-pillai-v1';
+const CACHE = 'kanakku-pillai-v2';
 const APP = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 const LIBS = [
   'https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css',
@@ -8,7 +8,8 @@ const LIBS = [
   'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+  'https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js'
 ];
 
 self.addEventListener('install', e => e.waitUntil((async () => {

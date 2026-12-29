@@ -9,7 +9,7 @@ A free billing, GST, stock and accounts app for small businesses in India. It is
 ## What it does
 
 - **Sales:** quotations, sales orders, invoices, delivery challans, payments received, price lists
-- **Fast counter billing (POS):** barcode or name search, cash / UPI / card / split payment, 58 mm and 80 mm receipts, UPI QR code
+- **Fast counter billing (POS):** barcode scanning with the phone or computer camera or an external scanner, name search, cash / UPI / card / split payment, 58 mm and 80 mm receipts, UPI QR code
 - **Purchase:** vendors, purchase orders, goods received notes, bills, payments made
 - **Stock:** purchase and sales items, processing and packing with batch codes, low stock alerts
 - **GST:** CGST + SGST or IGST worked out from the state, HSN summary, GSTR-1 working sheet in Excel
@@ -55,7 +55,7 @@ Put all the files in this folder on any web host. With GitHub Pages: fork this r
 
 ## Other people's work used here
 
-[Dexie.js](https://dexie.org) (Apache-2.0), [SheetJS Community Edition](https://sheetjs.com) (Apache-2.0), [jsPDF](https://github.com/parallax/jsPDF) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [Tabler Icons](https://tabler.io/icons) (MIT), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), and the [Arimo](https://github.com/googlefonts/arimo) font (SIL Open Font License, see `third-party/arimo-font.txt`).
+[Dexie.js](https://dexie.org) (Apache-2.0), [SheetJS Community Edition](https://sheetjs.com) (Apache-2.0), [jsPDF](https://github.com/parallax/jsPDF) (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0), [Tabler Icons](https://tabler.io/icons) (MIT), [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT), [ZXing for JavaScript](https://github.com/zxing-js/library) (Apache-2.0), and the [Arimo](https://github.com/googlefonts/arimo) font (SIL Open Font License, see `third-party/arimo-font.txt`).
 
 ## Licence
 
