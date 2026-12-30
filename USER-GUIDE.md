@@ -19,6 +19,10 @@ If you already have lists in Excel or Tally, use **More > Data Import & Export**
 3. Choose Cash, UPI, Card or Split, then press **Save and print** (F9).
    - For UPI, a QR code is shown. The app cannot see your bank, so check that the money has arrived before you confirm.
 
+**Printing from POS**
+- Press the **Printer** button in POS and choose the paper size: 58 mm or 80 mm receipt, or the full invoice on A5 or A4.
+- With A4 or A5, **F9** saves the bill and opens the print window straight away. After printing, POS is ready for the next bill.
+
 **Scanning barcodes in POS**
 - **Camera:** tap the green camera button beside the search box and allow the camera. Hold the barcode inside the frame. Each time you show a pack, one is added. Use **+** for more of the same item.
 - **External scanner (USB or Bluetooth):** plug it in or pair it, then choose **Scanner > External scanner**. It must type like a keyboard and send Enter after each code, which most scanners already do.
