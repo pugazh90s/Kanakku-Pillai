@@ -34,7 +34,7 @@ If you already have lists in Excel or Tally, use **More > Data Import & Export**
 - Print one label and scan it before you print many.
 
 **Product photos (optional)**
-- Add a photo on the item's page, or use **Photos** in **Inventory > Sales Items** to add many pictures at once. Name each picture file like the item name, SKU or barcode.
+- Add a photo on the item's page, or use **Photos** in **Inventory > Sales Items** to add many pictures at once. A picture named exactly like an item, SKU or barcode is added at once. For other names, the app suggests items with similar names, and you tick every item that should use the photo.
 - **More > Settings > Product Photos** (or the **Photos** button in POS) sets the photo size in POS and in lists, the documents that print photos, and the printed size.
 - Photos are kept with your records and are part of your backup file.
 
