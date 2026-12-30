@@ -512,6 +512,64 @@ table.lt thead th,#plOut thead th{cursor:pointer;user-select:none}table.lt thead
   #pos .pos-more{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#pos .pos-more>*{flex:none;min-height:42px!important;white-space:nowrap}
   #pos:has(.pos-done) .pos-pay .pos-total,#pos:has(.pos-done) .pos-modes,#pos:has(.pos-done) .pos-cash,#pos:has(.pos-done) .pos-go,#pos:has(.pos-done) .pos-cust,#pos:has(.pos-done) .pos-t{display:none}
   #pos:has(.pos-done) .pos-more button:disabled{display:none}
+  /* POS bill: everything on one screen. The items scroll in the middle, the payment part stays below them. */
+  #pos.m-cart .pos-r{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto minmax(184px,1fr) auto;align-content:stretch}
+  #pos.m-cart .pos-r>*{grid-column:1/-1;min-width:0}
+  #pos.m-cart .m-addm{grid-column:1;grid-row:1;margin:6px 0 6px 10px;min-height:36px;padding:4px 11px;font-size:13px;border-radius:9px;gap:4px;white-space:nowrap}
+  #pos.m-cart .pos-kd{grid-column:2;grid-row:1;margin:0;padding:6px 10px 6px 8px;gap:0;flex-wrap:nowrap;border:0}
+  #pos.m-cart .pos-kd button{min-height:36px;min-width:0;flex:1 1 auto;padding:4px 6px;font-size:12.5px;white-space:nowrap;border-radius:0;margin:0}
+  #pos.m-cart .pos-kd button:first-child{border-radius:9px 0 0 9px}#pos.m-cart .pos-kd button:last-child{border-radius:0 9px 9px 0;border-left:0}
+  #pos.m-cart .pos-cust{padding:4px 10px 6px}#pos .pos-c1 b{font-size:13.5px}#pos .pos-c1 .btn{min-height:34px;padding:4px 11px;font-size:12.5px}
+  #pos .pos-cust .pos-search{border-radius:9px}#pos .pos-cust .pos-search input{min-height:36px!important}
+  #pos.m-cart .pos-cart{overflow-y:auto;min-height:0;-webkit-overflow-scrolling:touch;border-bottom:1px solid var(--border)}
+  #pos .pos-row{grid-template-columns:minmax(0,1fr) auto 36px;gap:1px 6px;padding:3px 2px 4px 10px}
+  #pos .pos-row .nm{font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#pos .pos-row .nm:has(.warn){white-space:normal}
+  #pos .pos-row .nm img{width:21px!important;height:21px!important;vertical-align:middle}#pos .pos-row .amt{font-size:13.5px}
+  #pos .pos-row .del{font-size:16px;min-width:36px;min-height:20px;padding:0;position:relative}#pos .pos-row .del::after{content:'';position:absolute;inset:-4px 0 -10px}
+  #pos .pos-row .ctl{gap:8px;font-size:12px}
+  #pos .pos-row .stp button{width:36px;min-width:36px!important;height:31px;min-height:31px;font-size:18px;line-height:1}
+  #pos .pos-row input{min-height:31px!important;height:31px;font-size:16px!important;width:42px}#pos .pos-row .rt{width:66px}#pos .pos-row .dc{width:38px}
+  #pos.m-cart .pos-pay{position:static;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 16px;padding:5px 10px calc(7px + env(safe-area-inset-bottom))}
+  #pos.m-cart .pos-pay>*{grid-column:1/-1;min-width:0}
+  #pos.m-cart .pos-pay>.pos-t{grid-column:auto;font-size:12px;padding:0;line-height:1.45}#pos.m-cart .pos-pay>.pos-t:is(:has(input),[style*="15803d"]){grid-column:1/-1}
+  #pos .pos-pay input{min-height:32px!important;height:32px;padding:3px 7px}
+  #pos .pos-pay .loy-box{margin:0 0 4px;padding:3px 4px 3px 9px;gap:6px;font-size:12.5px;flex-wrap:nowrap}#pos .pos-pay .loy-box .btn{min-height:32px;padding:3px 10px;font-size:12.5px;flex:none}#pos .pos-pay .loy-box input{width:62px!important}
+  #pos .pos-total{font-size:19px;padding:0 0 4px}
+  #pos .pos-modes button{min-height:34px;padding:4px 0;font-size:13px}
+  #pos .pos-cash{margin-top:5px;gap:5px;align-items:center}#pos .pos-cash label{display:flex;align-items:center;gap:5px;white-space:nowrap;min-width:0}#pos .pos-cash input{margin:0;min-width:0;flex:1 1 0}#pos .pos-cash .btn{min-height:32px;padding:3px 9px;font-size:12.5px}
+  #pos .pos-chg{min-height:0;padding:3px 0;font-size:12.5px}#pos .pos-chg:empty{padding:3px 0 0}
+  #pos .pos-go{min-height:42px;padding:6px 10px;font-size:15px;border-radius:10px;margin-top:2px}
+  #pos .pos-more{margin-top:5px;gap:5px}#pos .pos-more>*{min-height:34px!important;height:34px;padding:3px 10px;font-size:12.5px!important;border-radius:8px}
+  #pos.m-cart:has(.pos-done) .pos-r{grid-template-rows:auto auto auto auto;align-content:start}
+  /* Loyalty Points */
+  #cnt .stat-grid:has(~.card #ly-on){gap:6px;margin-bottom:8px}#cnt .stat-grid:has(~.card #ly-on) .stat-card{padding:7px 10px}#cnt .stat-grid:has(~.card #ly-on) .s-val{font-size:16px}#cnt .stat-grid:has(~.card #ly-on) .s-lbl{font-size:11.5px;margin-top:0}
+  #cnt .card:has(#ly-on){padding:10px!important;margin-bottom:10px!important}
+  #cnt .card:has(#ly-on) .fr{gap:6px 8px;margin-bottom:6px}#cnt .card:has(#ly-on) .fr:has(#ly-pct){grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end}#cnt .card:has(#ly-on) .fg:has(>#ly-who){grid-column:1/-1}
+  #cnt .card:has(#ly-on) :is(input:not([type=checkbox]),select){min-height:36px!important;height:36px;padding:3px 9px;font-size:15px!important}
+  #cnt .card:has(#ly-on) label{font-size:12px;margin-bottom:2px}#cnt .card:has(#ly-on) input[type=checkbox]{width:20px!important;height:20px!important;min-height:20px!important}
+  #cnt .card:has(#ly-on) .btn{min-height:34px;padding:4px 10px;font-size:12.5px;border-radius:8px}#cnt .card:has(#ly-on) .btn i{font-size:15px}
+  #cnt .card:has(#ly-on) div:has(>.btn){gap:6px!important}#cnt .card:has(#ly-on) .btn[onclick^="loyPrevYear"]{order:2}
+  /* Delivery Challans: search and filter bar as on the other lists, then one small card per challan */
+  #cnt .card.m-dc{padding:0!important;border:0;background:none;box-shadow:none;overflow:visible}.m-dc div:has(>#dpTable>.m-raw){background:#fff;border:1px solid var(--border);border-radius:10px}
+  .m-dc .m-srch label{font-size:0!important}
+  .m-dc .m-tools{align-items:end}.m-dc .m-tools>div:not(.m-thd){flex:1 1 40%;min-width:0}.m-dc .m-tools label:not(.btn){font-size:12px!important}.m-dc .m-tools :is(input,select){width:100%!important}
+  .m-dc .m-tools>.btn{flex:1 1 28%;min-height:40px;padding:6px 8px;font-size:13px!important}.m-dc .m-tools>span{display:none}
+  #dpCount:has(.m-tt){display:flex;align-items:center;gap:8px;margin-bottom:8px!important}#dpCount .m-tt{margin:0 0 0 auto;position:static}#dpCount .m-tt button{min-height:32px;padding:3px 10px;font-size:12.5px}
+  #cnt .dp-t .btn{min-height:34px;min-width:34px!important;padding:3px 9px;font-size:12.5px;border-radius:8px}#cnt .dp-t.m-raw .dp-a>div{flex-wrap:nowrap}
+  .dp-t select{min-height:34px!important;height:34px;font-size:13px!important;padding:3px 6px!important}
+  table.dp-t.m-stk:not(.m-raw)>tbody>tr{grid-template-columns:repeat(12,minmax(0,1fr));gap:3px 8px;padding:8px 10px;margin-bottom:7px;contain-intrinsic-size:auto 118px}
+  table.dp-t.m-stk:not(.m-raw)>tbody>tr>td{font-size:12.5px;grid-column:span 6}
+  table.dp-t.m-stk:not(.m-raw)>tbody>tr>td:nth-child(3){order:1;grid-column:span 8;font-size:14px;font-weight:700;line-height:1.25}
+  table.dp-t.m-stk:not(.m-raw)>tbody>tr>td:nth-child(6){order:2;grid-column:span 4}
+  table.dp-t.m-stk:not(.m-raw)>tbody>tr>td:nth-child(2){order:3;grid-column:span 8;display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px}
+  table.dp-t.m-stk:not(.m-raw)>tbody>tr>td:nth-child(1){order:4;grid-column:span 4;text-align:right!important;align-self:center;color:var(--t2)}
+  table.dp-t.m-stk:not(.m-raw)>tbody>tr>td:is(:nth-child(1),:nth-child(2),:nth-child(3),:nth-child(6),:nth-child(8))::before{display:none!important}
+  table.dp-t.m-stk:not(.m-raw)>tbody>tr>td:is(:nth-child(4),:nth-child(5),:nth-child(7)){order:5}
+  table.dp-t.m-stk:not(.m-raw)>tbody>tr>td:is(:nth-child(4),:nth-child(5)) br{display:none}
+  table.dp-t.m-stk:not(.m-raw)>tbody>tr>td.dp-a{order:9;grid-column:1/-1;margin-top:3px}
+  table.dp-t.m-stk:not(.m-raw) .dp-a>div{flex-wrap:nowrap;gap:5px;justify-content:flex-start}
+  table.dp-t.m-stk:not(.m-raw) .dp-a .btn{flex:1 1 auto;padding:3px 6px}table.dp-t.m-stk:not(.m-raw) .dp-a .btn[aria-label]{flex:0 0 36px}table.dp-t.m-stk:not(.m-raw) .dp-a .btn:not([aria-label])>i{display:none}
+  table.dp-t.m-stk .dp-a .btn::after{content:none!important}
   /* document viewer buttons */
   #printArea .no-print{position:sticky;top:0;background:#fff;z-index:20;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;align-items:center}
   #printArea .no-print>*{flex:none}#printArea .no-print button{min-height:44px;padding:8px 14px!important;font-size:14px!important}
@@ -520,7 +578,6 @@ table.lt thead th,#plOut thead th{cursor:pointer;user-select:none}table.lt thead
   #printArea .no-print>#m-zoom{width:44px;justify-content:center;font-size:19px!important;padding:0!important}
   .toast{max-width:92vw;width:max-content;font-size:14px;bottom:calc(84px + env(safe-area-inset-bottom))}
 }
-@media(max-width:768px) and (max-height:640px){#pos .pos-pay{position:static}}
 @media(max-width:359px){.m-bar{margin:-8px -8px 10px!important;top:-8px}}
 @media(max-width:345px){#m-nav button{font-size:10.5px}.m-cards>.lt>tbody>tr>td{grid-column:span 6}#tb #syChip{display:none!important}}
 </style>
@@ -1198,7 +1255,7 @@ const MENU = [
 
 const openSecs = new Set(['purchase','inventory','sales','expenses','more']);
 
-const APP_VER=[{"v": "1.8", "d": "2026-12-31", "t": ["The app version and this list of updates"]}, {"v": "1.7", "d": "2026-12-30", "t": ["Delivery Challans page lists every challan, with Edit DC and Dispatch buttons", "Date format, 12 or 24 hour time, and date only or date and time for each document", "Payment type and paid amount on A4 and A5 documents", "Document lists start with the newest number"]}, {"v": "1.6", "d": "2026-12-30", "t": ["POS Billing asks for Invoice or Sales Order when you open it", "Loyalty points for old invoices"]}, {"v": "1.5", "d": "2026-12-30", "t": ["Uploaded photos suggest the matching items", "A4 and A5 bills print straight from POS"]}, {"v": "1.4", "d": "2026-12-29", "t": ["Barcode label printing for sales items"]}, {"v": "1.3", "d": "2026-12-29", "t": ["Product photos in POS, lists and documents", "Arrow keys in the POS search lists"]}, {"v": "1.2", "d": "2026-12-29", "t": ["Barcode scanning in POS with the camera or a scanner"]}, {"v": "1.1", "d": "2026-12-29", "t": ["Phone layout for every page"]}, {"v": "1.0", "d": "2026-12-28", "t": ["First version"]}];
+const APP_VER=[{"v": "1.9", "d": "2026-12-31", "t": ["POS bill fits on one phone screen, with 4 items in view", "Smaller buttons on Loyalty Points and Delivery Challans on the phone", "Delivery Challans opens as small cards on the phone, with search and filter on top"]}, {"v": "1.8", "d": "2026-12-31", "t": ["The app version and this list of updates"]}, {"v": "1.7", "d": "2026-12-30", "t": ["Delivery Challans page lists every challan, with Edit DC and Dispatch buttons", "Date format, 12 or 24 hour time, and date only or date and time for each document", "Payment type and paid amount on A4 and A5 documents", "Document lists start with the newest number"]}, {"v": "1.6", "d": "2026-12-30", "t": ["POS Billing asks for Invoice or Sales Order when you open it", "Loyalty points for old invoices"]}, {"v": "1.5", "d": "2026-12-30", "t": ["Uploaded photos suggest the matching items", "A4 and A5 bills print straight from POS"]}, {"v": "1.4", "d": "2026-12-29", "t": ["Barcode label printing for sales items"]}, {"v": "1.3", "d": "2026-12-29", "t": ["Product photos in POS, lists and documents", "Arrow keys in the POS search lists"]}, {"v": "1.2", "d": "2026-12-29", "t": ["Barcode scanning in POS with the camera or a scanner"]}, {"v": "1.1", "d": "2026-12-29", "t": ["Phone layout for every page"]}, {"v": "1.0", "d": "2026-12-28", "t": ["First version"]}];
 const verSeen=()=>{ try{ return localStorage.getItem('sb_ver_seen')===APP_VER[0].v; }catch(e){ return true; } };
 const verTag=()=>`<button type="button" class="ver-tag" onclick="verOpen()" title="See what changed in each update">Version ${APP_VER[0].v}${verSeen()?'':'<b>New</b>'}<span>What's new</span></button>`;
 function verOpen(){ try{ localStorage.setItem('sb_ver_seen',APP_VER[0].v); }catch(e){} document.querySelectorAll('.ver-tag b').forEach(e=>e.remove());
@@ -9507,7 +9564,7 @@ function lbBulk(){ lbOpen([...document.querySelectorAll('.item-chk:checked')].ma
   /* ── POS: items first, the bill opens as its own screen ── */
   window.mCart=x=>{ const p=$('pos'); if(p){ p.classList.toggle('m-cart',x); const r=p.querySelector('.pos-r'); if(x&&r) r.scrollTop=0; if(!x&&!POS.cart.length&&POS.last){ POS.last=null; posCart(); } } };
   function posBar(){ const p=$('pos'); if(!p||typeof POS==='undefined') return; let b=$('m-pbar'); if(!b){ b=el('div','m-only'); b.id='m-pbar'; p.appendChild(b); const a=el('button','m-addm m-only',''); a.type='button'; a.onclick=()=>mCart(false); p.querySelector('.pos-r').prepend(a); }
-    const n=POS.cart.reduce((a,r)=>a+fN(r.qty),0), h=posHeld().length, d=POS.day||{n:0,t:0}, done=!POS.cart.length&&POS.last; p.querySelector('.m-addm').innerHTML=done?'<i class="ti ti-plus"></i> Start next bill':'<i class="ti ti-plus"></i> Add more items';
+    const n=POS.cart.reduce((a,r)=>a+fN(r.qty),0), h=posHeld().length, d=POS.day||{n:0,t:0}, done=!POS.cart.length&&POS.last; p.querySelector('.m-addm').innerHTML=done?'<i class="ti ti-plus"></i> Start next bill':'<i class="ti ti-plus"></i> Add items';
     b.innerHTML=POS.cart.length?`<div class="t">${POS.cart.length} item${POS.cart.length>1?'s':''} · ${fmtQty(n)} qty<b>${fmt(posTotals().total)}</b></div><button type="button" class="go" onclick="mCart(true)">View bill <i class="ti ti-chevron-right"></i></button>`:`<div class="t">Tap an item to start the bill<br>Today: ${d.n} bill${d.n===1?'':'s'} · ${fmt(d.t)}</div>${h?`<button type="button" onclick="posHeldOpen()">Held bills (${h})</button>`:''}`; }
   if(typeof posPay==='function'){ const pp=window.posPay; window.posPay=function(){ const x=pp.apply(this,arguments); if(on()) posBar(); return x; };
     const rc=window.posRecall; window.posRecall=async function(){ const x=await rc.apply(this,arguments); if(on()) mCart(true); return x; };
@@ -9521,7 +9578,7 @@ function lbBulk(){ lbOpen([...document.querySelectorAll('.item-chk:checked')].ma
   { const sp=window.setPaper; window.setPaper=function(){ const x=sp.apply(this,arguments); docZoom(); return x; }; }
   /* ── every other table (reports, ledgers, customer / vendor / item pages, bank, history, pop-ups): small ones fit the width, wide ones become one block per row ── */
   const T1=[/^(customer|vendor|party|client|deliver to)/i,/^(item|product|name|input item|main product)/i,/^(particulars|narration|what|details?|description)/i,/^(category|month|period|type)/i], A1=[/^balance/i,/^(closing|outstanding|net profit|gross profit)/i,/^(amount|total)/i,/^(value|sales|purchases|billed|net)/i];
-  let raw=false; try{ raw=localStorage.getItem('m_tbl')==='1'; }catch(e){}
+  let raw=false, rawDc=false; try{ raw=localStorage.getItem('m_tbl')==='1'; }catch(e){}   // Delivery Challans always opens as cards: a table view chosen on a report does not carry over to it
   const hd=x=>{ const c=x.cloneNode(true); c.querySelectorAll('.sort-arr,input').forEach(a=>a.remove()); return c.textContent.replace(/\s+/g,' ').trim(); };
   function stackRow(t,tr){ const S=t._ms; if(tr.dataset.ms) return; tr.dataset.ms='1'; let i=0, ti=null, any=0; const L=[]; [...tr.cells].forEach(td=>{ const k=i; i+=td.colSpan||1; const tx=td.textContent.replace(/\s+/g,' ').trim(), ctl=td.querySelector('input,select,textarea,button,img,a.btn'); td.classList.add('m-c'); L.push([td,k,tx,ctl]); });
     if(L.length===1){ L[0][0].classList.add('m-f'); return; }
@@ -9531,22 +9588,26 @@ function lbBulk(){ lbOpen([...document.querySelectorAll('.item-chk:checked')].ma
   function stack(t){ if(t.dataset.ms||t.closest('.m-cards,.itbl,#printArea,.m-sheet,.pv-rows,#pos')||t.matches('.itbl,.pv-rows')||t.querySelector('input[id^="num-"]')||t.querySelector('table')) return; const w=t.parentElement; if(!w||!w.clientWidth) return; t.classList.add('m-fit'); [...t.querySelectorAll('td')].slice(0,3000).forEach(d=>{ if(/^\d\d.\d\d.\d{4}$/.test(d.textContent.trim())) d.classList.add('m-nw'); }); const hr=t.tHead&&t.tHead.rows[0];
     if(!hr||hr.cells.length<4){ t.dataset.ms='fit'; return; } const cells=[...hr.cells], pop=!t.closest('#cnt'), room=w.clientWidth-(parseFloat(getComputedStyle(w).paddingLeft)||0)-(parseFloat(getComputedStyle(w).paddingRight)||0); if(cells.length<=4&&t.scrollWidth<=room+1){ t.dataset.ms='fit'; return; }
     const h=cells.map(hd); let ix=0; h.forEach((x,i)=>{ cells[i]._k=ix; ix+=cells[i].colSpan||1; }); const H=[]; cells.forEach((c,i)=>H[c._k]=h[i]); const fnd=(A,no)=>{ for(const re of A){ const i=H.findIndex((x,k)=>k!==no&&x&&re.test(x)); if(i>=0) return i; } return -1; };
-    let ti=fnd(T1,-1); if(ti<0||(H[0]&&!/^(date|time|#|s\.?no)/i.test(H[0])&&ti>0&&/^(type|period|details?)/i.test(H[ti]))) ti=Math.max(0,H.findIndex(x=>x)); const a=fnd(A1,ti); t._ms={h:H,t:ti,a}; t.dataset.ms='stk'; t.classList.remove('m-fit'); t.classList.add('m-stk'); t.classList.toggle('m-raw',raw&&!pop); w.classList.add('m-scr'); const ck=hr.querySelector('input[type=checkbox]'); if(ck){ t.classList.add('m-allck'); ck.closest('th').dataset.l='Select all'; }
-    stackRows(t); if(pop||t.rows.length<4) return;
-    const b=el('div','m-tt m-only'), g=el('button','',''); g.type='button'; const lb=()=>{ g.innerHTML=raw?'<i class="ti ti-layout-list"></i> Card view':'<i class="ti ti-table"></i> Table view'; }; lb(); g.onclick=()=>{ raw=!raw; try{ localStorage.setItem('m_tbl',raw?'1':'0'); }catch(e){} document.querySelectorAll('#cnt table.m-stk').forEach(x=>x.classList.toggle('m-raw',raw)); document.querySelectorAll('.m-tt>button').forEach(x=>{ x.innerHTML=g.innerHTML; }); lb(); document.querySelectorAll('.m-tt>button').forEach(x=>{ x.innerHTML=g.innerHTML; }); };
+    let ti=fnd(T1,-1); if(ti<0||(H[0]&&!/^(date|time|#|s\.?no)/i.test(H[0])&&ti>0&&/^(type|period|details?)/i.test(H[ti]))) ti=Math.max(0,H.findIndex(x=>x)); const a=fnd(A1,ti); t._ms={h:H,t:ti,a}; t.dataset.ms='stk'; t.classList.remove('m-fit'); t.classList.add('m-stk'); const dc=t.classList.contains('dp-t'); t.classList.toggle('m-raw',(dc?rawDc:raw)&&!pop); w.classList.add('m-scr'); const ck=hr.querySelector('input[type=checkbox]'); if(ck){ t.classList.add('m-allck'); ck.closest('th').dataset.l='Select all'; }
+    stackRows(t); if(pop||(t.rows.length<4&&!dc)) return;
+    if(dc){ if(t.rows.length<2) return; const b=el('div','m-tt m-only'), g=el('button'), lb=()=>{ g.innerHTML=rawDc?'<i class="ti ti-layout-list"></i> Card view':'<i class="ti ti-table"></i> Table view'; }; g.type='button'; lb(); g.onclick=()=>{ rawDc=!rawDc; t.classList.toggle('m-raw',rawDc); lb(); }; b.appendChild(g); const c=$('dpCount'); c.querySelectorAll('.m-tt').forEach(x=>x.remove()); c.appendChild(b); return; }
+    const b=el('div','m-tt m-only'), g=el('button','',''); g.type='button'; const lb=()=>{ g.innerHTML=raw?'<i class="ti ti-layout-list"></i> Card view':'<i class="ti ti-table"></i> Table view'; }; lb(); g.onclick=()=>{ raw=!raw; try{ localStorage.setItem('m_tbl',raw?'1':'0'); }catch(e){} document.querySelectorAll('#cnt table.m-stk:not(.dp-t)').forEach(x=>x.classList.toggle('m-raw',raw)); document.querySelectorAll('.m-tt>button').forEach(x=>{ x.innerHTML=g.innerHTML; }); lb(); document.querySelectorAll('.m-tt>button').forEach(x=>{ x.innerHTML=g.innerHTML; }); };
     if(t.matches('.lt')||t.closest('#plOut')){ const s=el('select','','<option value="">Sort by…</option>'); s.setAttribute('aria-label','Sort by'); cells.forEach((c,i)=>{ if(h[i]) ['asc','desc'].forEach(d=>{ const o=el('option'); o.value=i+'|'+d; o.textContent=h[i]+(d==='asc'?' ↑':' ↓'); s.appendChild(o); }); }); s.onchange=()=>{ if(!s.value) return; const [i,d]=s.value.split('|'), th=cells[i]; for(let k=0;k<3&&th.dataset.dir!==d;k++) th.click(); [...t.tBodies[0].rows].filter(r=>/^(Grand )?(Total|Closing balance)\b/i.test(r.textContent.trim())).forEach(r=>r.parentNode.appendChild(r)); }; b.appendChild(s); }
     b.appendChild(g); w.insertBefore(b,t); }
   const icons=()=>document.querySelectorAll('#cnt table.m-stk td .btn:not([data-ml]),#cnt table.m-stk td button:not([data-ml])').forEach(b=>{ b.dataset.ml=b.textContent.trim()?'':/ti-check/.test(b.innerHTML)?'Post':lab(b); });
   const EXP=/Print\(|Pdf\(|PDF\(|vecShare|Excel\(/;
-  function bars(){ document.querySelectorAll('#cnt button[onclick^="vecShare("],#cnt button[onclick="applyRptFilter()"],#cnt #bk-st,#cnt div:has(>div>label>#dpf-from)>button,#hi-body>.card>div:first-child>input').forEach(b=>{ const p=b.parentNode; if(p.classList.contains('m-tb')||p.style.display==='none'||p.closest('.m-tools,.m-bar')) return; p.classList.add('m-tb'); [...p.children].forEach(c=>{ if(c.tagName==='SPAN'&&!c.textContent.trim()&&!c.children.length) c.classList.add('m-nil'); if(c.tagName==='BUTTON'&&EXP.test(c.getAttribute('onclick')||'')) c.classList.add('m-exp'); }); { const X=p.querySelectorAll(':scope>.m-exp'), l=X[X.length-1]; if(l&&p.lastElementChild===l&&l.offsetWidth&&l.offsetLeft-p.offsetLeft<p.clientWidth/3) l.classList.add('m-full'); } });
+  function bars(){ document.querySelectorAll('#cnt button[onclick^="vecShare("],#cnt button[onclick="applyRptFilter()"],#cnt #bk-st,#hi-body>.card>div:first-child>input').forEach(b=>{ const p=b.parentNode; if(p.classList.contains('m-tb')||p.style.display==='none'||p.closest('.m-tools,.m-bar')) return; p.classList.add('m-tb'); [...p.children].forEach(c=>{ if(c.tagName==='SPAN'&&!c.textContent.trim()&&!c.children.length) c.classList.add('m-nil'); if(c.tagName==='BUTTON'&&EXP.test(c.getAttribute('onclick')||'')) c.classList.add('m-exp'); }); { const X=p.querySelectorAll(':scope>.m-exp'), l=X[X.length-1]; if(l&&p.lastElementChild===l&&l.offsetWidth&&l.offsetLeft-p.offsetLeft<p.clientWidth/3) l.classList.add('m-full'); } });
     document.querySelectorAll('#cnt svg[viewBox]').forEach(s=>{ if(s.dataset.ms||!s.parentElement.clientWidth) return; s.dataset.ms='1'; let x=s.parentElement; if(s.getBoundingClientRect().width>x.clientWidth+4){ x.classList.add('m-scr'); const L=x.getBoundingClientRect().left, B=[...s.querySelectorAll('rect,circle')].map(e=>e.getBoundingClientRect()).filter(r=>r.width&&r.width<x.clientWidth/2); x.scrollLeft=Math.max(0,Math.max(0,...B.map(r=>r.right))-L-x.clientWidth+16); } }); }
   function scan(){ document.querySelectorAll('#cnt table:not([data-ms]),body>div:not(#app):not(.m-bk):not(#printArea) table:not([data-ms])').forEach(stack); document.querySelectorAll('table.m-stk').forEach(t=>{ if(t._ms) stackRows(t); }); icons(); bars(); }
   let sq=0; const later=()=>{ if(sq||!on()) return; sq=requestAnimationFrame(()=>{ sq=0; try{ scan(); }catch(e){ console.error('mobile tables',e); } }); };
   new MutationObserver(later).observe(document.body,{childList:true,subtree:true}); document.addEventListener('toggle',later,true);
   /* ── after every page is drawn ── */
   const LISTS=()=>cur.mode==='list'&&!['reports','dashboard','settings','custview','vendview','itemview','bank','export'].includes(cur.page);
+  function dcBar(){ const q=$('dpf-q'), b=q&&q.closest('div').parentNode; if(!b||b.classList.contains('m-bar')) return; const keep=q.closest('div'), T=el('div','m-tools'), hd=el('div','m-thd','<span>Filter and actions</span>'), done=el('button','btn bp','Done'); done.type='button'; done.onclick=()=>b.classList.remove('m-open'); hd.appendChild(done); T.appendChild(hd);
+    [...b.children].forEach(n=>{ if(n!==keep) T.appendChild(n); }); keep.classList.add('m-srch'); q.setAttribute('aria-label','Search'); b.classList.add('m-bar'); b.closest('.card').classList.add('m-dc'); const f=el('button','m-bt m-only','<i class="ti ti-adjustments-horizontal"></i>'); f.type='button'; f.title='Filter and actions'; f.setAttribute('aria-label',f.title); f.onclick=()=>b.classList.toggle('m-open'); b.append(f,T);
+    const mark=()=>f.classList.toggle('on',!!(dpF.from||dpF.to||dpF.status||dpF.method)); mark(); T.addEventListener('change',mark); T.addEventListener('click',()=>setTimeout(mark,0)); }
   function dress(){ if(!on()) return; const C=cnt(); C.classList.remove('m-sel'); const s=$('m-selbar'); if(s) s.remove(); C.querySelectorAll('button[onclick*="V.tab="]').forEach(b=>b.parentNode.classList.add('m-tabs')); { const a=C.querySelector('.m-tabs .bp'); if(a) a.scrollIntoView({block:'nearest',inline:'center'}); }
-    if(cur.mode==='form') form(); else if(LISTS()) C.querySelectorAll('.lt-wrap>table.lt').forEach((t,i)=>{ cards(t); if(!i) bar(t); }); if(cur.page==='pos'){ posBar(); const i=$('pos-q'); if(i) i.placeholder='Scan or search item'; } }
+    if(cur.mode==='form') form(); else if(LISTS()) C.querySelectorAll('.lt-wrap>table.lt').forEach((t,i)=>{ cards(t); if(!i) bar(t); }); if(cur.page==='dc'&&cur.mode==='list') dcBar(); if(cur.page==='pos'){ posBar(); const i=$('pos-q'); if(i) i.placeholder='Scan or search item'; } }
   const rs=window.renderSidebar; window.renderSidebar=function(){ const x=rs.apply(this,arguments); $('sb').appendChild(el('div','m-credit m-only',$('devStrip')?$('devStrip').innerHTML:'')); return x; };
   const rt=window.renderTopbar; window.renderTopbar=function(){ const x=rt.apply(this,arguments); chrome(); return x; };
   const rd=window.render; window.render=async function(){ closeSheet(); dirty=false; track(); const x=await rd.apply(this,arguments); { const o=$('is-out'); if(o&&!o.innerHTML.trim()&&typeof isRun==='function') isRun(); const d=$('dpTable'); if(d&&!d.innerHTML.trim()) dpRefresh(); } /* item-wise sales and the dispatch register opened empty until a filter was touched (all screen sizes) */ try{ dress(); }catch(e){ console.error('mobile view',e); } return x; };

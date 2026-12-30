@@ -1,5 +1,11 @@
 # What changed in each version
 
+## 1.9 (31-12-2026)
+
+- POS bill fits on one phone screen, with 4 items in view
+- Smaller buttons on Loyalty Points and Delivery Challans on the phone
+- Delivery Challans opens as small cards on the phone, with search and filter on top
+
 ## 1.8 (31-12-2026)
 
 - The app version and this list of updates

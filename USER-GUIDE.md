@@ -104,6 +104,7 @@ The app changes its layout by itself on a small screen. Your records and bills w
 - To change many records together, tap the **tick button** next to the search box, then tap the cards you want.
 - In reports and other large tables, **Table view** shows the full table and **Card view** goes back to cards.
 - In **POS Billing**, tap the items, then tap **View bill** to choose the payment and save.
+- In **Delivery Challans**, the filter button next to the search box has the dates, status, method, Excel and import. Each challan is a small card with its own buttons.
 
 ## Common questions
 
