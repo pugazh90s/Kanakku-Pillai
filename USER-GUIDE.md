@@ -3,11 +3,12 @@
 ## 1. First day
 
 1. **Choose the financial year.** Each year keeps its own records. The **FY** button at the top changes the year.
-2. **Fill in Settings** (**More > Settings**): business name, GSTIN, address, state. Add your logo, bank details and UPI ID if you want them on bills. Press **Save Settings**.
+2. **Choose what your business does.** Press **Start** at the top, or open **More > Business Type & Menus**. Tick one or more types, such as Retail shop and Services. This sets the menus for you, and you can turn each menu on or off. Turning a menu off only hides it.
+3. **Fill in Settings** (**More > Settings**): business name, GSTIN, address, state. Add your logo, bank details and UPI ID if you want them on bills. Press **Save Settings**.
    - Your **state** matters. A customer in the same state is charged CGST + SGST, and one in another state is charged IGST.
-3. **Set your bill numbers** in Settings under **Document Numbering**, if you are continuing an old series.
-4. **Add items** in **Inventory > Sales Items**: name, price, GST rate, HSN, opening stock. For barcode billing, scan the pack into **Barcode on the pack**.
-5. **Add customers** in **Sales > Customers**.
+4. **Set your bill numbers** in Settings under **Document Numbering**, if you are continuing an old series.
+5. **Add items** in **Inventory > Sales Items**: name, price, GST rate, HSN, opening stock. For barcode billing, scan the pack into **Barcode on the pack**.
+6. **Add customers** in **Sales > Customers**.
 
 If you already have lists in Excel or Tally, use **More > Data Import & Export** instead of typing them.
 
@@ -62,6 +63,25 @@ If you already have lists in Excel or Tally, use **More > Data Import & Export**
 - **Purchase > Payments Made:** record money paid to vendors against their bills.
 - **Expenses:** record rent, salary, transport and other costs.
 
+### Petty cash, bank and payment gateways
+
+- In the menu below Expenses, press **Add petty cash**, **Add bank account** or **Add payment gateway**. Give each one a name. Add as many as you need.
+- **Expenses > Cash & Bank** shows every balance. There you can also choose where money goes by itself, for example UPI to Paytm.
+- Payments and expenses then have **Received in** or **Paid from**. You can change it on each one.
+- Each account has its own book. In petty cash, use **Add expense**, **Add money** and **Count cash**.
+- When a payment gateway pays into your bank, open it and press **Money reached bank**. Enter the charge from the gateway's own report. The app saves the charge as an expense.
+- In **More > Bank Statement**, a line can be posted as money to or from another account.
+
+### Services and repeat invoices
+
+- Turn on **Services and Rates** in **Business Type & Menus**. Add each service with its rate per hour, day, month or project. Services have no stock.
+- Turn on **Repeat Invoices** for monthly fees. Choose an invoice to copy, how often, and the next date. When it is due, press **Make draft**, check it, and press **Save & Send**. Nothing goes to the customer by itself.
+
+### More than one company
+
+- **More > My Companies > Add company.** Each company has its own customers, items, bills, accounts, menus and settings.
+- To change company, press the company name at the top of the menu.
+
 ## 4. Purchases and stock
 
 - **Purchase > Bills** records what you bought. **GRN** records goods that arrived.
@@ -84,7 +104,7 @@ Open **Sales > Loyalty Points**, tick **Loyalty programme is on**, set the perce
 
 Your records live only in this browser, on this device.
 
-- **Take a backup:** **More > Data Import & Export > Download backup**. Do it every working day, and copy the file to a pen drive or your own cloud drive. Each backup holds one financial year.
+- **Take a backup:** **More > Data Import & Export > Download backup**. Do it every working day, and copy the file to a pen drive or your own cloud drive. Each backup holds one financial year of one company, so take one for each company you use.
 - **Restore:** use **Restore from backup** in the same place. It replaces everything in the open year.
 - **Move to a new phone or computer:** download a backup on the old one, open the app on the new one, and restore it.
 - Do not use a private / incognito window. Its data is deleted when you close it.

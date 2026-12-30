@@ -17,6 +17,7 @@
 <link rel="icon" href="icon-192.png"><link id="pwa-manifest" rel="manifest">
 <!-- Apple touch icon (inline SVG → data URI set by JS) -->
 <link id="apple-touch-icon" rel="apple-touch-icon">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; manifest-src 'self'; frame-src 'self' blob: about:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css" integrity="sha384-mY6asDzXlnHeimHHXw8cavPeArhEcAfnCibDFiaDPex3Fudo+edh/hnT7siZz8bg" crossorigin="anonymous">
 <script src="https://cdn.jsdelivr.net/npm/dexie@3.2.4/dist/dexie.min.js" integrity="sha384-vG8R9Zn5YZHCeXt9gLNp8MnsUCqmIy7HPxhdOdLGa/30/c8uZXFrrN0iKGID/ZvC" crossorigin="anonymous"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
@@ -587,7 +588,7 @@ table.lt thead th,#plOut thead th{cursor:pointer;user-select:none}table.lt thead
   <aside id="sb"></aside>
   <div id="main">
     <div id="tb"></div>
-    <div id="setupBar" style="display:none;flex:none;background:#fff7ed;border-bottom:1px solid #fed7aa;color:#7c2d12;padding:8px 20px;font-size:12.5px">Welcome to Kanakku Pillai. First add your business name, address, state and GSTIN. They print on your bills, and your state decides CGST + SGST or IGST. <button class="btn btn-sm bp" style="margin-left:6px" onclick="goTo('more','settings')">Open Settings</button></div>
+    <div id="setupBar" style="display:none;flex:none;background:#fff7ed;border-bottom:1px solid #fed7aa;color:#7c2d12;padding:8px 20px;font-size:12.5px">Welcome to Kanakku Pillai. First add your business name, address, state and GSTIN. They print on your bills, and your state decides CGST + SGST or IGST. <button class="btn btn-sm bp" style="margin-left:6px" onclick="goTo('more',BZ?'settings':'biz')">Start</button></div>
     <div id="cnt"><div class="loading"><i class="ti ti-loader-2"></i> Loading...</div></div>
     <div id="devStrip">Your data is saved only in this browser. <a href="#" onclick="goTo('more','export');return false" style="color:inherit;font-weight:700">Take a backup often</a></div>
   </div>
@@ -603,8 +604,9 @@ table.lt thead th,#plOut thead th{cursor:pointer;user-select:none}table.lt thead
 ══════════════════════════════════════════════════════ */
 /* ── Financial Year bootstrap: one database per FY (2026-27 keeps the original DB name) ── */
 const FY_LEGACY='2026-27';
-/* ── One company per browser profile ── */
+/* ── Companies: each has its own databases and keys. The first one keeps the original names, so nothing existing is moved. ── */
 let curCo='c1';
+try{ const l=sessionStorage.getItem('sb_co')||localStorage.getItem('sb_co_last'); if(/^c\d{1,4}$/.test(l||'')) curCo=l; sessionStorage.setItem('sb_co',curCo); }catch(e){}
 const coKey=k=>curCo==='c1'?k:k+'@'+curCo;
 const coPre=curCo==='c1'?'':'_C'+curCo;
 const fyDbName=fy=>fy===FY_LEGACY?'KanakkuPillai'+coPre:'KanakkuPillai'+coPre+'_FY'+fy;
@@ -893,7 +895,7 @@ function backToList() {
 async function stockIn(itemId, qty, rate) {
   if(!itemId || !qty) return;
   const item = await db.items.get(parseInt(itemId));
-  if(!item) return;
+  if(!item||item.svc) return;
   const q0 = fN(item.stock), c0 = fN(item.costPrice);
   const dq = fN(qty), dr = fN(rate);
   const q1 = q0 + dq;
@@ -904,7 +906,7 @@ async function stockIn(itemId, qty, rate) {
 async function stockOut(itemId, qty) {
   if(!itemId || !qty) return;
   const item = await db.items.get(parseInt(itemId));
-  if(!item) return;
+  if(!item||item.svc) return;
   const q1 = fmtQty(fN(item.stock) - fN(qty));
   await db.items.update(parseInt(itemId), { stock: q1 });
 }
@@ -949,7 +951,7 @@ async function bulkDelMasters(table,checked,label,page){
 /* Delivery challan stock: when goods are delivered BEFORE the invoice, the DC takes the stock out
    and the invoice made from it does not take it again. DCs made from an invoice never touch stock.
    dc.stockOut true/false = managed by this rule (older DCs without the flag are left as they were). */
-async function stockBack(itemId, qty){ if(!itemId||!qty) return; const it=await db.items.get(parseInt(itemId)); if(!it) return; await db.items.update(it.id,{stock:fmtQty(fN(it.stock)+fN(qty))}); }
+async function stockBack(itemId, qty){ if(!itemId||!qty) return; const it=await db.items.get(parseInt(itemId)); if(!it||it.svc) return; await db.items.update(it.id,{stock:fmtQty(fN(it.stock)+fN(qty))}); }
 const DC_STOCK_TYPES=['Sale Challan','Complimentary / Free','Promotional','Sample Delivery'];
 async function dcWantsStock(dc){ if(!dc||!DC_STOCK_TYPES.includes(dc.dcType||'Sale Challan')||dc.status==='Cancelled') return false;
   if(dc.invoiceId){ const inv=await db.inv.get(dc.invoiceId); if(inv&&!inv.stockByDC&&inv.status!=='Draft'&&inv.status!=='Cancelled') return false; } return true; }
@@ -1255,7 +1257,7 @@ const MENU = [
 
 const openSecs = new Set(['purchase','inventory','sales','expenses','more']);
 
-const APP_VER=[{"v": "1.9", "d": "2026-12-31", "t": ["POS bill fits on one phone screen, with 4 items in view", "Smaller buttons on Loyalty Points and Delivery Challans on the phone", "Delivery Challans opens as small cards on the phone, with search and filter on top"]}, {"v": "1.8", "d": "2026-12-31", "t": ["The app version and this list of updates"]}, {"v": "1.7", "d": "2026-12-30", "t": ["Delivery Challans page lists every challan, with Edit DC and Dispatch buttons", "Date format, 12 or 24 hour time, and date only or date and time for each document", "Payment type and paid amount on A4 and A5 documents", "Document lists start with the newest number"]}, {"v": "1.6", "d": "2026-12-30", "t": ["POS Billing asks for Invoice or Sales Order when you open it", "Loyalty points for old invoices"]}, {"v": "1.5", "d": "2026-12-30", "t": ["Uploaded photos suggest the matching items", "A4 and A5 bills print straight from POS"]}, {"v": "1.4", "d": "2026-12-29", "t": ["Barcode label printing for sales items"]}, {"v": "1.3", "d": "2026-12-29", "t": ["Product photos in POS, lists and documents", "Arrow keys in the POS search lists"]}, {"v": "1.2", "d": "2026-12-29", "t": ["Barcode scanning in POS with the camera or a scanner"]}, {"v": "1.1", "d": "2026-12-29", "t": ["Phone layout for every page"]}, {"v": "1.0", "d": "2026-12-28", "t": ["First version"]}];
+const APP_VER=[{"v": "2.0", "d": "2026-12-31", "t": ["Petty cash, bank and payment gateway accounts in the menu, each with the name you give and its own book", "Choose the account on payments, POS bills and expenses. Gateway charges are saved as an expense", "Business Type & Menus: tick one or more types and hide the menus you don't use", "Services with a rate per hour, month or project, without stock", "Repeat Invoices: a draft for you to check when the next one is due", "My Companies: keep several companies, each with its own data", "Stronger protection against harmful content in imported files"]}, {"v": "1.9", "d": "2026-12-31", "t": ["POS bill fits on one phone screen, with 4 items in view", "Smaller buttons on Loyalty Points and Delivery Challans on the phone", "Delivery Challans opens as small cards on the phone, with search and filter on top"]}, {"v": "1.8", "d": "2026-12-31", "t": ["The app version and this list of updates"]}, {"v": "1.7", "d": "2026-12-30", "t": ["Delivery Challans page lists every challan, with Edit DC and Dispatch buttons", "Date format, 12 or 24 hour time, and date only or date and time for each document", "Payment type and paid amount on A4 and A5 documents", "Document lists start with the newest number"]}, {"v": "1.6", "d": "2026-12-30", "t": ["POS Billing asks for Invoice or Sales Order when you open it", "Loyalty points for old invoices"]}, {"v": "1.5", "d": "2026-12-30", "t": ["Uploaded photos suggest the matching items", "A4 and A5 bills print straight from POS"]}, {"v": "1.4", "d": "2026-12-29", "t": ["Barcode label printing for sales items"]}, {"v": "1.3", "d": "2026-12-29", "t": ["Product photos in POS, lists and documents", "Arrow keys in the POS search lists"]}, {"v": "1.2", "d": "2026-12-29", "t": ["Barcode scanning in POS with the camera or a scanner"]}, {"v": "1.1", "d": "2026-12-29", "t": ["Phone layout for every page"]}, {"v": "1.0", "d": "2026-12-28", "t": ["First version"]}];
 const verSeen=()=>{ try{ return localStorage.getItem('sb_ver_seen')===APP_VER[0].v; }catch(e){ return true; } };
 const verTag=()=>`<button type="button" class="ver-tag" onclick="verOpen()" title="See what changed in each update">Version ${APP_VER[0].v}${verSeen()?'':'<b>New</b>'}<span>What's new</span></button>`;
 function verOpen(){ try{ localStorage.setItem('sb_ver_seen',APP_VER[0].v); }catch(e){} document.querySelectorAll('.ver-tag b').forEach(e=>e.remove());
@@ -1305,7 +1307,7 @@ const PAGE_TITLES = {
 const NO_NEW = new Set(['vendview','stockP','stockS','itemview','itemsales','custview','dashboard','stock','reports','export','fycmp','disp','returns','bank','ledger','settings']);
 
 function renderTopbar() {
-  { const s=document.getElementById('setupBar'); if(s) s.style.display=(String(co.name||'').trim()&&String(co.state||'').trim())||cur.page==='settings'?'none':'block'; }
+  { const s=document.getElementById('setupBar'); if(s) s.style.display=(String(co.name||'').trim()&&String(co.state||'').trim())||['settings','biz'].includes(cur.page)?'none':'block'; }
   const title = PAGE_TITLES[cur.page] || cur.page;
   const showNew = !NO_NEW.has(cur.page) && cur.mode==='list';
   document.getElementById('tb').innerHTML = `
@@ -1342,7 +1344,7 @@ async function fyGo(fy,copyFrom){
     try{
       const t=fyOpen(fy); const had=(await t.customers.count())+(await t.items.count());
       if(!had){ const sdb=fyOpen(copyFrom);
-        for(const tn of ['settings','vendors','customers','items']){ const rows=await loyCarry(tn,sdb,await sdb.table(tn).toArray(),fy>copyFrom); if(rows.length) await t.table(tn).bulkPut(rows); }
+        for(const tn of ['settings','vendors','customers','items']){ const rows=await loyCarry(tn,sdb,await sdb.table(tn).toArray(),fy>copyFrom,fy); if(rows.length) await t.table(tn).bulkPut(rows); }
         sdb.close(); }
       t.close();
     }catch(e){ console.warn('copy masters failed',e); }
@@ -1917,7 +1919,7 @@ async function gstExtra(data){
   return {'Nil Exempt':nil,'Docs Issued':docs};
 }
 /* ═══ BANK STATEMENT IMPORT ═══ */
-const BK_CATS=['Transportation','Packing Material','Utilities','Salaries','Rent','Maintenance','Marketing','Raw Material','Processing','Others'];
+const BK_CATS=['Transportation','Packing Material','Utilities','Salaries','Rent','Maintenance','Marketing','Raw Material','Processing','Bank & Gateway Charges','Others'];
 let bkF={st:'New',q:''};
 function bkHash(r){ return [r.date,String(r.desc).trim(),r.debit,r.credit,r.bal].join('|'); }
 async function renderBankPage(){
@@ -1926,7 +1928,7 @@ async function renderBankPage(){
     <div style="font-weight:600;margin-bottom:6px">Import bank statement</div>
     <div style="font-size:12px;color:#64748b;margin-bottom:8px">Excel or CSV downloaded from net banking. Columns are detected automatically (Date, Narration/Description, Debit/Withdrawal, Credit/Deposit, Balance, Ref/Chq no.). Duplicate rows are skipped, so you can re-import overlapping statements.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <input id="bk-acct" placeholder="Bank account name (e.g. SBI Current)" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;min-width:220px">
+      <datalist id="bk-accts">${accOpen('bank').map(a=>`<option value="${esc(a.name)}">`).join('')}</datalist><input id="bk-acct" list="bk-accts" value="${accOpen('bank').length===1?esc(accOpen('bank')[0].name):''}" placeholder="Bank account name (e.g. SBI Current)" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;min-width:220px">
       <label class="btn bp" style="cursor:pointer"><i class="ti ti-upload"></i> Choose statement<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="bkImport(this)"></label>
     </div></div>
     <div class="card" style="padding:14px"><div id="bkSum" style="font-size:12px;color:#64748b;margin-bottom:8px"></div>
@@ -2026,7 +2028,7 @@ async function bkRefresh(){
   box.innerHTML=`<table style="width:100%;border-collapse:collapse;font-size:12.5px;color:#1e293b"><thead><tr style="background:#f1f5f9"><th style="padding:7px 8px"><input type="checkbox" ${rows.length&&rows.every(r=>bkSel.has(r.id))?'checked':''} onchange="bkSelAll(this.checked)"></th>${['Date','Narration','Debit','Credit','Action','Status',''].map(h=>`<th style="padding:7px 8px;text-align:left;white-space:nowrap">${h}</th>`).join('')}</tr></thead><tbody>`+
   rows.map(r=>{ const opts=[r.act?`<option value="${esc(r.act)}" selected>${esc(r.actLabel||r.act)}</option>`:'<option value="" selected>— choose action —</option>']
       .concat(r.credit?['<option value="__inv">Receipt → find invoice…</option>','<option value="__multi">Receipt → multiple invoices / advance…</option>']:['<option value="__multip">Payment → multiple bills / advance…</option>','<option value="__bill">Payment → find bill…</option>'].concat(BK_CATS.map(c=>`<option value="exp:${c}">Expense — ${c}</option>`)))
-      .concat(['<option value="ignore">Ignore (not a business entry)</option>']);
+      .concat([accBkOpts(r),'<option value="ignore">Ignore (not a business entry)</option>']);
     return `<tr${bkSel.has(r.id)?' style="background:#f0fdf9"':''}><td ${td}><input type="checkbox" ${bkSel.has(r.id)?'checked':''} onchange="bkTog(${r.id},this.checked)"></td><td ${td}>${dpDMY(r.date)}</td><td ${td} style="max-width:340px;padding:6px 8px;border-bottom:1px solid #f1f5f9;vertical-align:top">${esc(r.desc)}${r.ref?`<div style="color:#94a3b8;font-size:11px">Ref ${esc(r.ref)}</div>`:''}</td><td ${td} align="right" style="color:#b91c1c">${r.debit?fmt(r.debit):''}</td><td ${td} align="right" style="color:#15803d">${r.credit?fmt(r.credit):''}</td>
     <td ${td}>${r.status==='New'?`<select onchange="bkSet(${r.id},this.value)" style="padding:4px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;max-width:260px">${opts.join('')}</select>`:esc(r.postedAs||r.status)}</td>
     <td ${td}>${esc(r.status)}</td><td ${td}>${r.status==='New'?`<button class="btn btn-sm" onclick="bkPost(${r.id})" title="Post this entry"><i class="ti ti-check"></i></button> `:''}<button class="btn btn-sm" onclick="bkDel(${r.id})" title="Remove from list"><i class="ti ti-trash"></i></button></td></tr>`; }).join('')+
@@ -2040,7 +2042,7 @@ async function bkSet(id,val){
     const t=(prompt(val==='__inv'?'Invoice number (e.g. INV-0001):':'Bill number:')||'').trim(); if(!t){ bkRefresh(); return; }
     if(val==='__inv'){ const i=(await db.inv.toArray()).find(x=>gNorm(x.invNo)===gNorm(t)); if(!i){ toast('Invoice not found','error'); bkRefresh(); return; } await db.bank.update(id,{act:'inv:'+i.id,actLabel:'Receipt → '+i.invNo+' ('+(i.custName||'')+')'}); }
     else { const b=(await db.bills.toArray()).find(x=>gNorm(x.billNo)===gNorm(t)); if(!b){ toast('Bill not found','error'); bkRefresh(); return; } await db.bank.update(id,{act:'bill:'+b.id,actLabel:'Payment → bill '+b.billNo+' ('+(b.vendorName||'')+')'}); }
-  } else await db.bank.update(id,{act:val,actLabel:val.startsWith('exp:')?'Expense — '+val.slice(4):(val==='ignore'?'Ignore':r.actLabel)});
+  } else await db.bank.update(id,{act:val,actLabel:val.startsWith('acc:')?(r.credit?'Money from ':'Money to ')+((accGet(val.slice(4))||{}).name||'account'):val.startsWith('exp:')?'Expense — '+val.slice(4):(val==='ignore'?'Ignore':r.actLabel)});
   bkRefresh();
 }
 
@@ -2081,7 +2083,7 @@ function bmSum(){ const P=bmPools(), tot=P.cash+P.tds+P.adj+P.adv; let al=0; doc
   e.textContent='Total settled '+fmt(tot)+' (bank '+fmt(P.cash)+(P.adv?' + advance '+fmt(P.adv):'')+(P.tds?' + TDS '+fmt(P.tds):'')+(P.adj?' + discount '+fmt(P.adj):'')+') · allocated '+fmt(al)+(al>tot+0.005?' — too much!':al<tot-0.005?' · unallocated '+fmt(tot-al)+' (bank balance kept as advance)':' ✓'); }
 async function bmSave(){ if(!BM.cust){ toast('Select a customer','error'); return; } const r=BM.bank, cust=await db.customers.get(BM.cust); const P=bmPools();
   const alloc=[...document.querySelectorAll('.bm-alloc')].map(i=>({id:parseInt(i.dataset.id),due:fN(i.dataset.due),x:fN(i.value)})).filter(a=>a.x>0);
-  const common={customerId:cust.id,custName:cust.name,date:r.date,mode:'Bank Transfer',txnRef:r.ref||(r.desc||'').slice(0,60),notes:'Imported from bank statement'+(r.acct?' ('+r.acct+')':''),tdsSec:''};
+  const common={customerId:cust.id,custName:cust.name,date:r.date,mode:'Bank Transfer',...accBank(r),txnRef:r.ref||(r.desc||'').slice(0,60),notes:'Imported from bank statement'+(r.acct?' ('+r.acct+')':''),tdsSec:''};
   try{ const res=await payMultiApply(common,P,alloc); await db.bank.update(BM.id,{status:'Posted',postedAs:'Receipt → '+res.recs.length+' invoice'+(res.recs.length>1?'s':'')+' ('+cust.name+') '+res.refNo});
     toast('Receipt posted against '+res.recs.length+' invoice(s)'); bmClose(); bkRefresh(); }catch(e){ toast(e.message,'error'); } }
 const BP={id:null,bank:null,ven:0,rows:[]};
@@ -2127,7 +2129,7 @@ async function bpSave(){ if(!BP.ven){ toast('Select a vendor','error'); return; 
   const exSel=[...document.querySelectorAll('.bp-ex:checked')].map(c=>BP.ex[+c.dataset.i]), rest=r2(fN(r.debit)-exTot), tot=r2(rest+tds);
   const alloc=[...document.querySelectorAll('.bp-alloc')].map(i=>({id:parseInt(i.dataset.id),due:fN(i.dataset.due),x:fN(i.value)})).filter(a=>a.x>0), al=alloc.reduce((t,a)=>t+a.x,0);
   if(al>tot+0.005){ toast('Allocated more than the amount paid','error'); return; } if(alloc.some(a=>a.x>a.due+0.005)){ toast('A bill is allocated more than its outstanding','error'); return; }
-  const refNo=(alloc.length||rest>0.005)?await nextNo('payM','PMT'):'', txn=r.ref||(r.desc||'').slice(0,60), base={vendorId:ven.id,vendorName:ven.name,refNo,date:r.date,mode:'Bank Transfer',txnRef:txn,notes:'Imported from bank statement'+(r.acct?' ('+r.acct+')':''),bankId:r.id,bankVerified:true,tdsSec:'',tdsRate:0,tdsChallan:'',tdsDep:''};
+  const refNo=(alloc.length||rest>0.005)?await nextNo('payM','PMT'):'', txn=r.ref||(r.desc||'').slice(0,60), base={vendorId:ven.id,vendorName:ven.name,refNo,date:r.date,mode:'Bank Transfer',...accBank(r),txnRef:txn,notes:'Imported from bank statement'+(r.acct?' ('+r.acct+')':''),bankId:r.id,bankVerified:true,tdsSec:'',tdsRate:0,tdsChallan:'',tdsDep:''};
   for(const o of exSel) for(const id of o.ids) await db.payM.update(id,{bankId:r.id,bankVerified:true,date:r.date,mode:'Bank Transfer'});
   let tleft=tds, cleft=rest;
   for(let k=0;k<alloc.length;k++){ const a=alloc[k], b=await db.bills.get(a.id), t=k===alloc.length-1&&al>=tot-0.005?tleft:r2(tds*a.x/tot), cash=r2(a.x-t); tleft=r2(tleft-t); cleft=r2(cleft-cash);
@@ -2138,23 +2140,24 @@ async function bpSave(){ if(!BP.ven){ toast('Select a vendor','error'); return; 
 async function bkPost(id,quiet){
   const r=await db.bank.get(id); if(!r||r.status!=='New') return false; if(!r.act){ if(!quiet) toast('Choose an action first','error'); return false; }
   if(r.act.startsWith('match:')){ const [,t,key]=r.act.split(':'), ids=key.split(',').map(Number), tb=t==='M'?db.payM:db.payR; const recs=(await tb.bulkGet(ids)).filter(Boolean); if(!recs.length||recs.some(x=>x.bankId)){ if(!quiet) toast('That payment is already verified or missing','error'); return false; }
-    for(const x of recs) await tb.update(x.id,{bankId:r.id,bankVerified:true,date:r.date,mode:'Bank Transfer',txnRef:x.txnRef||r.ref||''});
+    for(const x of recs) await tb.update(x.id,{bankId:r.id,bankVerified:true,date:r.date,mode:'Bank Transfer',...(x.acc?{}:accBank(r)),txnRef:x.txnRef||r.ref||''});
     await db.bank.update(id,{status:'Posted',postedAs:'✔ Verified with '+(t==='M'?'payment ':'receipt ')+recs[0].refNo+' ('+(recs[0].vendorName||recs[0].custName||'')+')'}); return true; }
   const [kind,ref]=r.act.split(':'), amt=r.credit||r.debit, mode='Bank Transfer', txn=r.ref||r.desc.slice(0,60), note='Imported from bank statement'+(r.acct?' ('+r.acct+')':'');
   let label='';
   if(kind==='ignore'){ await db.bank.update(id,{status:'Ignored',postedAs:'Ignored'}); return true; }
+  if(kind==='acc'){ try{ label=await accBkPost(r,ref,amt); }catch(e){ if(!quiet) toast(e.message,'error'); return false; } await db.bank.update(id,{status:'Posted',postedAs:label}); return true; }
   if(kind==='inv'||kind==='cust'){
     let inv=null,cust=null; if(kind==='inv'){ inv=await db.inv.get(+ref); cust=await db.customers.get(inv.customerId); } else cust=await db.customers.get(+ref);
-    await db.payR.add({customerId:cust.id,custName:cust.name,invoiceId:inv?inv.id:null,invRef:inv?inv.invNo:'',refNo:await nextNo('payR','RCP'),amount:amt,date:r.date,mode,txnRef:txn,notes:note,soId:null,soRef:''});
+    await db.payR.add({customerId:cust.id,custName:cust.name,invoiceId:inv?inv.id:null,invRef:inv?inv.invNo:'',refNo:await nextNo('payR','RCP'),amount:amt,date:r.date,mode,...accBank(r),txnRef:txn,notes:note,soId:null,soRef:''});
     if(inv){ const paid=await getInvoicePaidAmount(inv.id); await db.inv.update(inv.id,{status:paid>=fN(inv.total)-0.5?'Paid':'Partial'}); }
     label='Receipt '+(inv?inv.invNo:cust.name);
   } else if(kind==='bill'||kind==='vend'){
     let bill=null,vend=null; if(kind==='bill'){ bill=await db.bills.get(+ref); vend=await db.vendors.get(bill.vendorId); } else vend=await db.vendors.get(+ref);
-    await db.payM.add({vendorId:vend.id,vendorName:vend.name,billId:bill?bill.id:null,billRef:bill?bill.billNo:'',refNo:await nextNo('payM','PMT'),amount:amt,date:r.date,mode,txnRef:txn,notes:note});
+    await db.payM.add({vendorId:vend.id,vendorName:vend.name,billId:bill?bill.id:null,billRef:bill?bill.billNo:'',refNo:await nextNo('payM','PMT'),amount:amt,date:r.date,mode,...accBank(r),txnRef:txn,notes:note});
     if(bill){ const paid=await getBillPaidAmount(bill.id); await db.bills.update(bill.id,{status:paid>=fN(bill.total)-0.5?'Paid':'Partial'}); }
     label='Payment '+(bill?bill.billNo:vend.name);
   } else if(kind==='exp'){
-    await db.exp.add({date:r.date,category:ref,description:r.desc.slice(0,120),amount:amt,vendor:'',ref:r.ref||'',mode,itemId:null,units:0,linkItem:false,notes:note}); label='Expense — '+ref;
+    await db.exp.add({date:r.date,category:ref,description:r.desc.slice(0,120),amount:amt,vendor:'',ref:r.ref||'',mode,...accBank(r),itemId:null,units:0,linkItem:false,notes:note}); label='Expense — '+ref;
   } else return false;
   await db.bank.update(id,{status:'Posted',postedAs:label}); return true;
 }
@@ -2966,7 +2969,7 @@ function vvExcel(){ if(!_vv||!_vv.d.rows.length){ toast('Nothing to export','err
 const PRL_PREFIX='PL-';
 let _prl=null;
 const prlPrice=it=>{ const p=fN(it.sellPrice), t=fN(it.taxRate); return it.priceMode==='incl'?p:p*(1+t/100); };
-const prlStock=it=>{ const s=fN(it.stock), m=fN(it.minStock); return s<=0?'Out of stock':(m>0&&s<=m?'Low stock':'In stock'); };
+const prlStock=it=>{ if(it.svc) return 'Service'; const s=fN(it.stock), m=fN(it.minStock); return s<=0?'Out of stock':(m>0&&s<=m?'Low stock':'In stock'); };
 async function prlAll(){ return (await db.settings.toArray()).filter(r=>String(r.key||'').startsWith('prl:')&&r.kind==='pricelist').sort((a,b)=>(b.seq||0)-(a.seq||0)); }
 async function prlNext(){ const L=await prlAll(); let mx=0; L.forEach(r=>{ const m=String(r.no||'').match(/(\d+)$/); if(m) mx=Math.max(mx,+m[1]); }); return {seq:mx+1,no:PRL_PREFIX+String(mx+1).padStart(4,'0')}; }
 async function listPriceLists(){
@@ -3023,7 +3026,7 @@ const prlDisc=i=>{ const d=_prl.dItem[i.id]; return Math.min(100,Math.max(0,d!=n
 function prlPItem(id,inp){ const i=_prl.items.find(x=>x.id===id); if(!i) return; if(inp.value===''||Math.abs(fN(inp.value)-prlPrice(i))<0.005){ delete _prl.pItem[id]; inp.style.borderColor=''; inp.style.background=''; } else { _prl.pItem[id]=fN(inp.value); inp.style.borderColor='#f59e0b'; inp.style.background='#fffbeb'; } const o=inp.closest('tr').querySelector('.prl-o'); if(o) o.textContent=fmt(prlP(i)*(1-prlDisc(i)/100)); }
 function prlDItem(id,inp){ if(inp.value==='') delete _prl.dItem[id]; else _prl.dItem[id]=Math.min(100,Math.max(0,fN(inp.value))); const i=_prl.items.find(x=>x.id===id), o=inp.closest('tr').querySelector('.prl-o'); if(i&&o) o.textContent=fmt(prlP(i)*(1-prlDisc(i)/100)); }
 function prlTag(c){ const k=c.value; _prl.tags=c.checked?[...new Set([..._prl.tags,k])]:_prl.tags.filter(x=>x!==k); prlPaint(); }
-function prlCand(){ return _prl.items.filter(i=>(_prl.stock==='in'?fN(i.stock)>0:_prl.stock==='out'?fN(i.stock)<=0:true)&&(!_prl.tags.length||(i.tags||[]).some(t=>_prl.tags.includes(t.toLowerCase())))); }
+function prlCand(){ return _prl.items.filter(i=>(_prl.stock==='in'?i.svc||fN(i.stock)>0:_prl.stock==='out'?!i.svc&&fN(i.stock)<=0:true)&&(!_prl.tags.length||(i.tags||[]).some(t=>_prl.tags.includes(t.toLowerCase())))); }
 function prlShown(){ const q=_prl.q.trim().toLowerCase(); return prlCand().filter(i=>!q||[i.name,i.sku,...(i.tags||[])].join(' ').toLowerCase().includes(q)); }
 function prlChosen(){ return prlCand().filter(i=>!_prl.excl.has(i.id)); }
 function prlTickShown(on){ prlShown().forEach(i=>on?_prl.excl.delete(i.id):_prl.excl.add(i.id)); prlPaint(); }
@@ -4585,7 +4588,7 @@ async function saveCo() {
     num:numFromForm(), invPrefix:(document.getElementById('num-inv-p')||{}).value, invDigits:Math.max(1,parseInt(v('num-inv-d'))||4), invNext:parseInt(v('num-inv-n'))||0,
     logo:(window._coLogo!==undefined?window._coLogo:(co.logoV===2?co.logo:'')), logoV:((window._coLogo!==undefined?window._coLogo:(co.logoV===2?co.logo:''))?2:0), logoOff:!(document.getElementById('co-logo-on')||{checked:true}).checked, upi:v('co-upi'), payLink:v('co-paylink'), qr:(window._coQr!==undefined?window._coQr:(co.qr||'')) };
   if(!String(co.state||'').trim()&&/^\d{2}/.test(co.gstin||'')){ const st=Object.entries(STATE_CODES).find(x=>x[1]===co.gstin.slice(0,2)); if(st) co.state=st[0]; }   // the first 2 digits of a GSTIN are the state
-  await db.settings.put(co); await psSave(); await phSave(); renderTopbar(); window._coLogo=undefined; toast('Settings saved!'); try{ const sb=document.querySelector('.sb-brand img'); if(sb) sb.src=logoSrc(); }catch(e){}
+  await db.settings.put(co); cosNote(); await psSave(); await phSave(); renderTopbar(); window._coLogo=undefined; toast('Settings saved!'); try{ const sb=document.querySelector('.sb-brand img'); if(sb) sb.src=logoSrc(); }catch(e){}
 }
 
 /* ══════════════════════════════════════════════════════
@@ -4955,7 +4958,7 @@ const IT_UNITS=['Nos','Nos.','Kgs','kgs','Grams','Ltrs','ML','Box','Pcs','Bag','
 function itSel(chk){ const tr=chk.closest('tr'); if(tr) tr.classList.toggle('ed',chk.checked); const n=document.querySelectorAll('.item-chk:checked').length, el=document.getElementById('it-selcnt'); if(el) el.textContent=n?n+' selected — click any value to edit; Enter moves down':''; }
 function itSelAll(on){ document.querySelectorAll('.item-chk').forEach(c=>{ c.checked=on; itSel(c); }); }
 const itP=(it,f)=>(it[f]===''||it[f]==null?'—':fmt(it[f]))+(it.priceMode==='incl'&&fN(it[f])?' <small style="color:#0369a1;font-weight:600">incl</small>':'');
-function itStBadge(it){ const st=fN(it.stock), mn=fN(it.minStock||0); return mn>0&&st<=mn?badge('Low'):(st<=0?'<span class="bd bd-red">Out</span>':badge('OK')); }
+function itStBadge(it){ if(it.svc) return '<span class="bd bd-gray">Service</span>'; const st=fN(it.stock), mn=fN(it.minStock||0); return mn>0&&st<=mn?badge('Low'):(st<=0?'<span class="bd bd-red">Out</span>':badge('OK')); }
 function itKey(ev,el){ if(ev.key!=='Enter') return; ev.preventDefault(); const f=el.dataset.f; let tr=el.closest('tr').nextElementSibling; while(tr&&!tr.classList.contains('ed')) tr=tr.nextElementSibling; el.blur(); if(tr){ const n=tr.querySelector('.ie[data-f="'+f+'"]'); if(n){ n.focus(); if(n.select) n.select(); } } }
 async function itemInline(id,f,el){
   const it=await db.items.get(id); if(!it) return; let v=el.value, u={}; const row=el.closest('tr'), disp=row.querySelector('.iv[data-f="'+f+'"]');
@@ -5570,6 +5573,7 @@ async function formPayM(id) {
       ${['Cash','Bank Transfer','UPI','Cheque','NEFT','RTGS','Card'].map(m=>`<option ${rec.mode===m?'selected':''}>${m}</option>`).join('')}
     </select></div>
     <div class="fg"><label>Reference / UTR / Cheque #</label><input id="pm-ref" value="${esc(rec.txnRef||'')}"></div></div>
+    ${accField('pm',rec,id,'Paid from')}
     <div class="fr"><div class="fg"><label>TDS Section</label><select id="pm-tds-sec" onchange="pmTdsSec(this)"><option value="">No TDS</option>${Object.keys(TDS_SECS).map(k=>`<option ${rec.tdsSec===k?'selected':''}>${k}</option>`).join('')}</select></div>
     <div class="fg"><label>TDS Rate %</label><input id="pm-tds-rate" type="number" step="any" value="${rec.tdsRate||''}" oninput="pmTdsCalc()"></div>
     <div class="fg"><label>TDS Amount (₹)</label><input id="pm-tds-amt" type="number" step="any" value="${rec.tdsAmt||''}" oninput="pmTdsNet()"></div></div>
@@ -5605,7 +5609,7 @@ async function savePayM(id) {
   const existingRef = id ? (await db.payM.get(id))?.refNo : null;
   const rec = { vendorId, vendorName:vendor?.name||'', billId, billRef,
     refNo: existingRef || await nextNo('payM','PMT'), amount:amt, date:v('pm-date'),
-    mode:v('pm-mode'), txnRef:v('pm-ref'), notes:v('pm-notes'),
+    mode:v('pm-mode'), txnRef:v('pm-ref'), notes:v('pm-notes'), ...accVal('pm'),
     tdsSec:v('pm-tds-sec'), tdsRate:fN(v('pm-tds-rate')), tdsAmt:fN(v('pm-tds-amt')), tdsChallan:v('pm-tds-chal'), tdsDep:v('pm-tds-dep') };
   if(billId) {
     const bill = await db.bills.get(billId);
@@ -6487,7 +6491,7 @@ async function pralSave(){ const d=document.getElementById('pral'); const recs=d
   const rem=r2(d._total-tot); if(rem>0.005) rows.push({invoiceId:null,amount:rem,tdsAmt:0,adjAmt:0,advAdj:0,soId:null});
   const oldInv=recs.map(x=>x.invoiceId); const invMap=Object.fromEntries((await db.inv.toArray()).map(i=>[i.id,i]));
   await db.payR.bulkDelete(d._ids);
-  for(const x of rows){ const i=x.invoiceId?invMap[x.invoiceId]:null; const rec={customerId:r0.customerId,custName:r0.custName,invoiceId:x.invoiceId,invRef:i?i.invNo:'',soId:x.soId||null,soRef:x.soId?(recs.find(y=>y.soId===x.soId)||{}).soRef||'':'',refNo:r0.refNo,amount:x.amount,date:r0.date,mode:r0.mode,txnRef:r0.txnRef||'',notes:r0.notes||'',tdsAmt:x.tdsAmt||0,tdsSec:x.tdsSec||'',adjAmt:x.adjAmt||0,advAdj:x.advAdj||0}; if(x.autoAdv) rec.autoAdv=true; await db.payR.add(rec); }
+  for(const x of rows){ const i=x.invoiceId?invMap[x.invoiceId]:null; const rec={customerId:r0.customerId,custName:r0.custName,invoiceId:x.invoiceId,invRef:i?i.invNo:'',soId:x.soId||null,soRef:x.soId?(recs.find(y=>y.soId===x.soId)||{}).soRef||'':'',refNo:r0.refNo,amount:x.amount,date:r0.date,mode:r0.mode,acc:r0.acc||'',txnRef:r0.txnRef||'',notes:r0.notes||'',tdsAmt:x.tdsAmt||0,tdsSec:x.tdsSec||'',adjAmt:x.adjAmt||0,advAdj:x.advAdj||0}; if(x.autoAdv) rec.autoAdv=true; await db.payR.add(rec); }
   await invRestatus([...oldInv,...rows.map(x=>x.invoiceId)]); d.remove(); toast('Receipt allocation saved'); render(); }
 function prAgainst(r){ return [r.invRef,r.soRef].filter(Boolean).map((x,i)=>esc(x)+(r.invRef&&r.soRef?(i?' (SO)':' (Inv)'):(r.soRef?' (SO)':''))).join(' / ')||(fN(r.amount)>0?'Advance':'—'); }
 function prSel(){ const ids=[]; document.querySelectorAll('.pr-chk:checked').forEach(e=>String(e.dataset.ids||e.dataset.id).split(',').forEach(x=>ids.push(+x))); if(!ids.length) toast('Select at least one payment','error'); return ids; }
@@ -6512,7 +6516,7 @@ async function prBulkEditSave(){ const d=document.getElementById('prbe'); const 
   if(amt!==''&&fN(amt)<0){ toast('Amount cannot be negative','error'); return; }
   const touched=new Set(); let c=null; if(cust) c=await db.customers.get(+cust);
   for(const r of await prRowsSel(ids)){ const u={}; if(c){ u.customerId=c.id; u.custName=c.name; }
-    if(date) u.date=date; if(amt!=='') u.amount=r2(fN(amt)); if(mode) u.mode=mode; if(ref) u.txnRef=ref;
+    if(date) u.date=date; if(amt!=='') u.amount=r2(fN(amt)); if(mode){ u.mode=mode; const a=accDef(mode,date||r.date); if(a&&mode!==r.mode) u.acc=a; } if(ref) u.txnRef=ref;
     if(ag==='adv'){ u.invoiceId=null; u.invRef=''; u.soId=null; u.soRef=''; }
     else if(ag==='inv'){ const inv=await db.inv.get(+v('pbe-inv')); if(inv){ u.invoiceId=inv.id; u.invRef=inv.invNo; u.soId=null; u.soRef=''; u.customerId=inv.customerId; u.custName=inv.custName; } }
     else if(c&&r.invoiceId){ u.invoiceId=null; u.invRef=''; }
@@ -6556,6 +6560,7 @@ async function formPayR(id) {
       ${['Cash','Bank Transfer','UPI','Cheque','NEFT','RTGS','Card'].map(m=>`<option ${rec.mode===m?'selected':''}>${m}</option>`).join('')}
     </select></div>
     <div class="fg"><label>Reference / UTR / Cheque #</label><input id="pr-ref" value="${esc(rec.txnRef||'')}"></div></div>
+    ${accField('pr',rec,id,'Received in')}
     <div class="fr"><div class="fg"><label>TDS deducted by customer (₹)</label><input id="pr-tds" oninput="prTotals()" type="number" step="any" min="0" value="${rec.tdsAmt||''}" placeholder="0.00"></div>
     <div class="fg"><label>TDS Section</label><select id="pr-tds-sec"><option value="">—</option>${['194C','194J','194H','194I','194Q','194A','Other'].map(k=>`<option ${rec.tdsSec===k?'selected':''}>${k}</option>`).join('')}</select></div></div>
     <div class="fr"><div class="fg"><label>Discount / short settlement (₹)</label><input id="pr-adj" type="number" step="any" min="0" value="${rec.adjAmt||''}" placeholder="0.00" oninput="prTotals()"><div style="font-size:11px;color:var(--t3)">Customer paid less and you accept it as closed</div></div>
@@ -6646,7 +6651,7 @@ async function savePayR(id) {
   const avail = await prAdvAvail(custId, id||null);
   if(P.adv>avail+0.005){ toast('Existing advance used ('+fmt(P.adv)+') is more than the advance available ('+fmt(avail)+'). To record a NEW advance, put the amount in "Amount Received" and choose "Advance (no invoice)".','error'); return; }
   const date=v('pr-date');
-  const common = { customerId:custId, custName:cust?.name||'', date, mode:v('pr-mode'), txnRef:v('pr-ref'), notes:v('pr-notes'), tdsSec:v('pr-tds-sec') };
+  const common = { customerId:custId, custName:cust?.name||'', date, mode:v('pr-mode'), txnRef:v('pr-ref'), notes:v('pr-notes'), tdsSec:v('pr-tds-sec'), ...accVal('pr') };
   const setStatus = async (invId)=>{ const inv=await db.inv.get(invId); if(!inv) return; const paid=await getInvoicePaidAmount(invId); await db.inv.update(invId,{status: paid>=fN(inv.total)-0.005?'Paid':(paid>0?'Partial':inv.status)}); };
 
   if(mode0==='multi' && !id){
@@ -7014,7 +7019,7 @@ async function formExp(id) {
     <div class="section-hdr"><i class="ti ti-coin"></i>Expense Record</div>
     <div class="fr"><div class="fg"><label class="r">Date</label><input id="exp-date" type="date" value="${rec.date||today()}"></div>
     <div class="fg"><label class="r">Category</label><select id="exp-cat">
-      ${['Transportation','Packing Material','Utilities','Salaries','Rent','Maintenance','Marketing','Raw Material','Processing','Others'].map(c=>`<option ${rec.category===c?'selected':''}>${c}</option>`).join('')}
+      ${['Transportation','Packing Material','Utilities','Salaries','Rent','Maintenance','Marketing','Raw Material','Processing','Bank & Gateway Charges','Others'].map(c=>`<option ${rec.category===c?'selected':''}>${c}</option>`).join('')}
     </select></div></div>
     <div class="fr"><div class="fg full"><label class="r">Description</label><input id="exp-desc" value="${esc(rec.description||'')}"></div></div>
     <div class="fr"><div class="fg"><label class="r">Amount (₹)</label><input id="exp-amt" type="number" value="${rec.amount||''}" min="0" step="any"></div>
@@ -7023,6 +7028,7 @@ async function formExp(id) {
     <div class="fg"><label>Payment Mode</label><select id="exp-mode">
       ${['Cash','Bank Transfer','UPI','Cheque'].map(m=>`<option ${rec.mode===m?'selected':''}>${m}</option>`).join('')}
     </select></div></div>
+    ${accField('exp',rec,id,'Paid from')}
     <div class="section-hdr"><i class="ti ti-link"></i>Link to Inventory / Product Cost (Optional)</div>
     <div class="alert alert-info"><i class="ti ti-info-circle"></i> Link this expense to an item to add the per-unit cost to that item's cost price.</div>
     <div class="fr"><div class="fg"><label>Link to Item</label><select id="exp-item">${iOpts}</select></div>
@@ -7042,7 +7048,7 @@ async function saveExp(id) {
   const itemId = parseInt(v('exp-item'))||null;
   const units = fN(v('exp-units'));
   const rec = { date:v('exp-date'), category:v('exp-cat'), description:desc, amount:amt,
-    vendor:v('exp-vendor'), ref:v('exp-ref'), mode:v('exp-mode'),
+    vendor:v('exp-vendor'), ref:v('exp-ref'), mode:v('exp-mode'), ...accVal('exp'),
     itemId, units, linkItem:!!(itemId&&units>0), notes:v('exp-notes') };
   // If linked, add per-unit cost to item
   if(itemId && units>0) {
@@ -8828,7 +8834,7 @@ function posQ(){ const m=/^\s*(\d+(?:\.\d+)?)\s*[*xX]\s*(.*)$/.exec(POS.q); retu
 function posTags(){ const e=document.getElementById('pos-tags'), n={}; POS.items.forEach(i=>(i.tags||[]).forEach(t=>n[t]=(n[t]||0)+1)); const L=Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,14).map(x=>x[0]);
   if(!e) return; e.innerHTML=L.length?['',...L].map(t=>`<button type="button" class="pos-chip ${POS.tag===t?'on':''}" data-t="${esc(t)}">${esc(t||'All')}</button>`).join(''):''; e.querySelectorAll('button').forEach(b=>b.onclick=()=>{ POS.tag=b.dataset.t; posTags(); posGrid(); }); }
 function posGrid(){ const e=document.getElementById('pos-grid'); if(!e) return; const L=posMatch(posQ().q).slice(0,60), q=new Map(); POS.cart.forEach(r=>q.set(r.itemId,(q.get(r.itemId)||0)+fN(r.qty)));
-  e.innerHTML=L.map((i,k)=>{ const st=fN(i.stock), c=q.get(i.id); return `<button type="button" class="pos-tile ${k===0&&POS.q.trim()?'first':''}" onclick="posAdd(${i.id})">${phTile(i.id)}<span class="nm">${esc(i.name)}</span><span class="pr">${fmt(r2(prlPrice(i)))}</span><span class="st ${st<=0?'out':fN(i.minStock)>0&&st<=fN(i.minStock)?'low':''}">${st<=0?'No stock':fmtQty(st)+' '+esc(i.unit||'Nos')+' left'}</span>${c?`<span class="q">${fmtQty(c)}</span>`:''}</button>`; }).join('')||'<div class="pos-none">No sales item matches</div>'; }
+  e.innerHTML=L.map((i,k)=>{ const st=fN(i.stock), c=q.get(i.id); return `<button type="button" class="pos-tile ${k===0&&POS.q.trim()?'first':''}" onclick="posAdd(${i.id})">${phTile(i.id)}<span class="nm">${esc(i.name)}</span><span class="pr">${fmt(r2(prlPrice(i)))}</span><span class="st ${i.svc?'':st<=0?'out':fN(i.minStock)>0&&st<=fN(i.minStock)?'low':''}">${i.svc?'Service, per '+esc(String(i.unit||'').toLowerCase()):st<=0?'No stock':fmtQty(st)+' '+esc(i.unit||'Nos')+' left'}</span>${c?`<span class="q">${fmtQty(c)}</span>`:''}</button>`; }).join('')||'<div class="pos-none">No sales item matches</div>'; }
 function posKey(ev){ if(ev.key==='Escape'){ POS.q=''; ev.target.value=''; posGrid(); return; } if(ev.key!=='Enter') return; ev.preventDefault(); let {n,q}=posQ(); q=q.trim(); if(!q) return;
   const lc=q.toLowerCase(), hit=scnFind(q)||POS.items.find(i=>String(i.name).trim().toLowerCase()===lc)||posMatch(q)[0]; if(!hit&&/^\d{8,14}$/.test(q)){ scnUnknown(q,n); return; } if(!hit){ toast('No item found for "'+q+'"','error'); ev.target.select(); return; }
   posAdd(hit.id,n); }
@@ -8841,7 +8847,7 @@ function posTotals(){ POS.cart.forEach(r=>{ const d=r.own!==''&&r.own!=null?fN(r
 function posSet(i,f,x){ const r=POS.cart[i]; if(!r) return; if(f==='qty'){ const n=fN(x); if(!(n>0)){ POS.cart.splice(i,1); } else r.qty=fmtQty(n); } else if(f==='rate') r.rate=Math.max(0,r2(fN(x))); else r.own=x===''?'':Math.min(99.99,Math.max(0,fN(x))); posGrid(); posCart(); posPay(); }
 function posCart(){ const e=document.getElementById('pos-cart'); if(!e) return; posTotals();
   if(!POS.cart.length){ e.innerHTML=POS.last?posDoneHtml():'<div class="pos-none"><i class="ti ti-shopping-cart" style="font-size:30px"></i><div>Bill is empty</div><div style="font-size:12px">Scan or tap an item to start</div></div>'; return; }
-  e.innerHTML=POS.cart.map((r,i)=>{ const it=POS.items.find(x=>x.id===r.itemId)||{}, sh=fN(r.qty)>fN(it.stock); return `<div class="pos-row ${POS.sel===r.itemId?'cur':''}"><div class="nm">${PH.set.pos==='off'?'':phTag(r.itemId,34)}${esc(r.desc)}${sh?`<small class="warn">Only ${fmtQty(it.stock||0)} ${esc(it.unit||'')} in stock</small>`:''}</div><div class="amt">${fmt(r.amt)}</div>
+  e.innerHTML=POS.cart.map((r,i)=>{ const it=POS.items.find(x=>x.id===r.itemId)||{}, sh=!it.svc&&fN(r.qty)>fN(it.stock); return `<div class="pos-row ${POS.sel===r.itemId?'cur':''}"><div class="nm">${PH.set.pos==='off'?'':phTag(r.itemId,34)}${esc(r.desc)}${sh?`<small class="warn">Only ${fmtQty(it.stock||0)} ${esc(it.unit||'')} in stock</small>`:''}</div><div class="amt">${fmt(r.amt)}</div>
     <div class="ctl"><span class="stp"><button type="button" onclick="posSet(${i},'qty',${fmtQty(fN(r.qty)-1)})" aria-label="Less">−</button><input type="number" step="any" min="0" value="${r.qty}" onchange="posSet(${i},'qty',this.value)" aria-label="Quantity"><button type="button" onclick="posSet(${i},'qty',${fmtQty(fN(r.qty)+1)})" aria-label="More">+</button></span>
       <span>× ₹<input class="rt" type="number" step="any" min="0" value="${r.rate}" onchange="posSet(${i},'rate',this.value)" aria-label="Price"></span><span>Disc <input class="dc" type="number" step="any" min="0" max="99" value="${r.own!==''&&r.own!=null?r.own:''}" placeholder="${fN(POS.disc)||0}" onchange="posSet(${i},'own',this.value)" aria-label="Discount %">%</span></div>
     <button type="button" class="del" onclick="posSet(${i},'qty',0)" title="Remove"><i class="ti ti-x"></i></button></div>`; }).join(''); }
@@ -8874,7 +8880,7 @@ function posPay(){ const e=document.getElementById('pos-pay'); if(!e) return; po
     ${row('Taxable value',fmt(T.sub))}${row('GST',fmt(T.tax))}${Math.abs(T.round)>0.004?row('Round off',(T.round<0?'−':'')+fmt(Math.abs(T.round))):''}${T.loy?row('Loyalty discount ('+loyN(T.loy)+' points)','−'+fmt(T.loy),'color:#15803d;font-weight:600'):''}`:''}
     <div class="pos-total"><span>Total <small>${POS.cart.length?POS.cart.length+' item'+(POS.cart.length>1?'s':''):''}</small></span><span>${fmt(T.total)}</span></div>
     ${so?(POS.cart.length?'<div class="pos-chg">You can enter an advance in the next step.</div>':''):`<div class="pos-modes">${POS_MODES.map(m=>`<button type="button" class="${POS.mode===m?'on':''}" ${m==='Credit'&&!POS.cust?'disabled title="Choose a customer first"':''} onclick="POS.mode='${m}';posPay()">${m}</button>`).join('')}</div>
-    ${POS.mode==='Cash'?`<div class="pos-cash"><label>Received ₹ <input id="pos-rc" type="number" min="0" step="any" value="${esc(String(POS.recv))}" placeholder="${T.total}" oninput="POS.recv=this.value;posChange()" onkeydown="if(event.key==='Enter') posSave(true)"></label>${posNotes(T.total).map(x=>`<button type="button" class="btn btn-sm" onclick="POS.recv='${x}';posPay()">₹${x}</button>`).join('')}</div>`
+    ${accPosHtml()?`<div class="pos-cash pos-acw">${accPosHtml()}</div>`:''}${POS.mode==='Cash'?`<div class="pos-cash"><label>Received ₹ <input id="pos-rc" type="number" min="0" step="any" value="${esc(String(POS.recv))}" placeholder="${T.total}" oninput="POS.recv=this.value;posChange()" onkeydown="if(event.key==='Enter') posSave(true)"></label>${posNotes(T.total).map(x=>`<button type="button" class="btn btn-sm" onclick="POS.recv='${x}';posPay()">₹${x}</button>`).join('')}</div>`
      :POS.mode==='Split'?`<div class="pos-cash">${['Cash','UPI','Card'].map(m=>`<label>${m} <input type="number" min="0" step="any" value="${esc(String(POS.split[m]))}" oninput="POS.split['${m}']=this.value;posChange()"></label>`).join('')}</div>`
      :POS.mode==='Credit'?'<div class="pos-chg">The full amount stays pending on this customer.</div>':`<div class="pos-cash"><label style="flex:1">Reference (optional) <input type="text" value="${esc(POS.ref)}" oninput="POS.ref=this.value" style="width:100%"></label></div>`}`}
     <div id="pos-chg" class="pos-chg"></div>
@@ -8906,7 +8912,7 @@ async function posSave(print,paid){   // paid: the user has pressed Payment rece
     const ref=POS.ref.trim(); let id;
     /* bill, stock and receipt are saved together, or not at all */
     await db.transaction('rw',db.inv,db.items,db.payR,async()=>{ rec.invNo=await nextInvNo(); id=await db.inv.add(rec); for(const r of rows) await stockOut(r.itemId,r.qty);
-      for(const [m,a] of D.L) await db.payR.add({customerId:c.id,custName:c.name,invoiceId:id,invRef:rec.invNo,soId:null,soRef:'',refNo:await nextNo('payR','RCP'),amount:a,tdsAmt:0,adjAmt:0,advAdj:0,date:dt,mode:m,txnRef:m!=='Cash'?ref:'',notes:m==='UPI'&&U&&U.qr&&U.no!==rec.invNo?'POS bill (the UPI note says Bill '+U.no+')':'POS bill'}); });
+      for(const [m,a] of D.L) await db.payR.add({customerId:c.id,custName:c.name,invoiceId:id,invRef:rec.invNo,soId:null,soRef:'',refNo:await nextNo('payR','RCP'),amount:a,tdsAmt:0,adjAmt:0,advAdj:0,date:dt,mode:m,...accPosVal(m),txnRef:m!=='Cash'?ref:'',notes:m==='UPI'&&U&&U.qr&&U.no!==rec.invNo?'POS bill (the UPI note says Bill '+U.no+')':'POS bill'}); });
     posReset(); POS.last={id,no:rec.invNo,total:rec.total,change:D.change,left:r2(rec.total-paid),name:c.walkin?'':c.name}; await posLoad(); if(!c.walkin){ const s=await loyStat(c.id); if(s.member) POS.last.pts=s.bal; }
     posPaint(); posFocus(); toast('Bill '+rec.invNo+' saved'); if(print) posPrint(id); return id;
   }catch(e){ console.error(e); toast('Not saved: '+e.message,'error'); } finally{ POS.busy=false; } }
@@ -8948,7 +8954,7 @@ async function posOrdSave(print,O){ if(POS.busy||!POS.cart.length) return; const
     const rec={customerId:c.id,custName:c.name,custData:c,quoteId:null,date:dt,shipDate:O.ship||'',terms:'',printDesc:false,notes:'',rows,sub:T.sub,taxAmt:T.tax,total:T.total,status:'Confirmed',gstMode:'incl',pos:true,posTime:new Date().toTimeString().slice(0,5),posBy:window._authUser||''};
     /* the order and its advance are saved together, or not at all */
     await db.transaction('rw',db.so,db.payR,async()=>{ rec.soNo=await nextNo('so','SO'); id=await db.so.add(rec);
-      for(const [m,a] of O.L) await db.payR.add({customerId:c.id,custName:c.name,invoiceId:null,invRef:'',soId:id,soRef:rec.soNo,refNo:await nextNo('payR','RCP'),amount:a,tdsAmt:0,adjAmt:0,advAdj:0,date:dt,mode:m,txnRef:m!=='Cash'?ref:'',notes:m==='UPI'&&U&&U.qr&&U.no!==rec.soNo?'POS order advance (the UPI note says Order '+U.no+')':'POS order advance'}); });
+      for(const [m,a] of O.L) await db.payR.add({customerId:c.id,custName:c.name,invoiceId:null,invRef:'',soId:id,soRef:rec.soNo,refNo:await nextNo('payR','RCP'),amount:a,tdsAmt:0,adjAmt:0,advAdj:0,date:dt,mode:m,...accPosVal(m),txnRef:m!=='Cash'?ref:'',notes:m==='UPI'&&U&&U.qr&&U.no!==rec.soNo?'POS order advance (the UPI note says Order '+U.no+')':'POS order advance'}); });
     loyClose(); posReset(); POS.last={id:-id,no:rec.soNo,so:true,total:rec.total,adv,change:0,left:r2(rec.total-adv),name:c.walkin?'':c.name}; await posLoad(); posPaint(); posFocus(); toast('Sales Order '+rec.soNo+' saved'); if(print) posPrint(-id); return id;
   }catch(e){ console.error(e); toast('Not saved: '+e.message,'error'); } finally{ POS.busy=false; } }
 { const st=document.createElement('style'); st.textContent=`.upi .kd{display:flex;gap:14px;align-items:center;width:100%;text-align:left;border:2px solid #cbd5e1;border-radius:12px;background:#fff;color:#0f172a;padding:15px 14px;margin-top:10px;cursor:pointer;min-height:72px}.upi .kd i{font-size:28px;color:#15803d}.upi .kd b{display:block;font-size:17px}.upi .kd small{display:block;font-size:12.5px;color:#475569;margin-top:2px;line-height:1.35}.pos-kd{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 10px 0}.pos-kd button{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:8px;padding:8px 4px;font-size:13px;font-weight:600;cursor:pointer;min-height:38px}.pos-kd button.on{background:var(--gd,#0f6e56);border-color:var(--gd,#0f6e56);color:#fff}@media(max-width:900px){.pos-kd button{min-height:44px;font-size:14px}#pos:has(.pos-done) .pos-kd{display:none}}
@@ -9721,6 +9727,221 @@ init();
     }, 2500);
   }
 })();
+
+/* ══════════════════════════════════════════════════════
+   CASH & BANK — petty cash, bank and payment gateway accounts, each with its own name and book.
+   An account and a transfer are rows in settings ("acc:…", "atx:…"). A payment or an expense keeps its account in its own field "acc".
+   Entries without an account stay exactly as they were, and no invoice, stock or tax figure is touched here.
+══════════════════════════════════════════════════════ */
+const ACC_T={petty:{sec:'petty',name:'Petty Cash',one:'petty cash',icon:'wallet',ph:'Shop counter'},bank:{sec:'bankac',name:'Bank',one:'bank account',icon:'building-bank',ph:'SBI Current'},pg:{sec:'pgac',name:'Payment Gateway',one:'payment gateway',icon:'credit-card-pay',ph:'Razorpay'}};
+const ACC_M=[['Cash','Cash'],['UPI','UPI'],['Card','Card'],['Bank','Bank transfer, cheque']];
+const ACC={list:[],def:{},pos:{}}; let ACC_BACK=null;
+const accG=m=>['Cash','UPI','Card'].includes(m)?m:m==='Advance adjust'?'':'Bank';
+const accGet=id=>ACC.list.find(a=>a.id===id), accOpen=t=>ACC.list.filter(a=>!a.closed&&(!t||a.type===t)), accUid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const accFmt=n=>(r2(n)<0?'−':'')+fmt(Math.abs(r2(n))), accNoDel=()=>!!window._authUser&&!window._authAdmin;
+async function accRows(d,p){ return (await (d||db).settings.where('key').between(p,p+'\uffff').toArray()).filter(r=>/^[a-z]+:\w+$/.test(r.key)&&(r.id===undefined||/^\w+$/.test(r.id))&&(!r.type||ACC_T[r.type])); }   // a tampered backup file can't bring code in through a key
+async function accLoad(){ try{ const [L,D]=await Promise.all([accRows(null,'acc:'),db.settings.get('accdef')]); ACC.list=L.sort((a,b)=>fN(a.seq)-fN(b.seq)||String(a.name).localeCompare(String(b.name))); ACC.def=(D&&D.def)||{}; }catch(e){ console.warn('accounts',e); } accMenu(); }
+/* the account a payment type goes to by itself; nothing dated before the account's opening balance */
+const accDef=(mode,date)=>{ const a=accGet(ACC.def[accG(mode)]); return a&&!a.closed&&(!date||!a.openDate||date>=a.openDate)?a.id:''; };
+['payR','payM','exp'].forEach(t=>db.table(t).hook('creating',function(pk,o){ if(pk!==undefined||syApplying||o.acc!==undefined||!(fN(o.amount)>0)) return; const a=accDef(o.mode,o.date); if(a) o.acc=a; }));   // restored and synced records come with their own number and are left alone
+/* ── balances ── */
+async function accCalc(d){ const x=d||db, [L,T,R,M,E]=await Promise.all([accRows(x,'acc:'),accRows(x,'atx:'),x.payR.toArray(),x.payM.toArray(),x.exp.toArray()]), B=new Map(L.map(a=>[a.id,{a,rows:[],old:0,bal:0}]));
+  const put=(id,date,amt,o)=>{ const b=B.get(id); if(!b||!r2(amt)) return; if(b.a.openDate&&String(date||'')<b.a.openDate){ b.old++; return; } b.rows.push({date:date||'',amt:r2(amt),...o}); };
+  const G=new Map(); R.forEach(r=>{ if(!r.acc) return; const k=r.acc+'|'+(r.refNo||'#'+r.id)+'|'+r.customerId+'|'+r.date; if(G.has(k)){ const g=G.get(k); g.amt+=fN(r.amount); if(r.invRef) g.refs.push(r.invRef); } else G.set(k,{r,amt:fN(r.amount),refs:[r.invRef||r.soRef].filter(Boolean)}); });
+  G.forEach(({r,amt,refs})=>put(r.acc,r.date,amt,{t:'payR',id:r.id,n:r.id,title:r.custName||'Payment received',sub:['Received',refs.join(', ')||'Advance',r.mode].join(' · ')}));
+  M.forEach(r=>put(r.acc,r.date,-fN(r.amount),{t:'payM',id:r.id,n:r.id,title:r.vendorName||'Payment made',sub:['Paid',r.billRef||'On account',r.mode].join(' · ')}));
+  E.forEach(r=>put(r.acc,r.date,-fN(r.amount),{t:'exp',id:r.id,n:r.id,title:r.description||r.category||'Expense',sub:['Expense',r.category,r.vendor].filter(Boolean).join(' · ')}));
+  const nm=id=>{ const b=B.get(id); return b?b.a.name:'removed account'; };
+  T.forEach(t=>{ const o={t:'atx',id:t.key,n:fN(t.at)}; if(t.diff!=null) return put(t.from||t.to,t.date,t.diff,{...o,title:'Cash count difference',sub:t.note||(t.diff<0?'Cash was short':'Cash was more')}); put(t.from,t.date,-fN(t.amt),{...o,title:(t.settle?'Reached ':'Moved to ')+nm(t.to),sub:t.note||''}); put(t.to,t.date,fN(t.amt),{...o,title:(t.settle?'Settled by ':'From ')+nm(t.from),sub:t.note||''}); });
+  B.forEach(b=>{ b.rows.sort((p,q)=>p.date.localeCompare(q.date)||(p.amt<0)-(q.amt<0)||p.n-q.n); let s=r2(b.a.open); b.rows.forEach(r=>{ s=r2(s+r.amt); r.bal=s; }); b.bal=s; }); return B; }
+const accBal=async id=>{ const b=(await accCalc()).get(id); return b?b.bal:0; };
+/* ── menu ── */
+function accMenu(){ const i0=MENU.findIndex(m=>m.sec==='expenses'); if(i0<0) return; for(let i=MENU.length-1;i>=0;i--) if(MENU[i].acc) MENU.splice(i,1);
+  const X=MENU.find(m=>m.sec==='expenses').items; if(!X.some(x=>x.page==='accts')) X.push({page:'accts',label:'Cash & Bank',icon:'cash-banknote'});
+  MENU.splice(MENU.findIndex(m=>m.sec==='expenses')+1,0,...Object.entries(ACC_T).map(([t,T])=>({sec:T.sec,label:T.name,icon:T.icon,acc:1,items:[...accOpen(t).map(a=>({page:'acc:'+a.id,label:esc(a.name),icon:T.icon})),{page:'accnew:'+t,label:'Add '+T.one,icon:'plus'}]})));
+  ACC.list.forEach(a=>{ PAGE_TITLES['acc:'+a.id]=esc(a.name); NO_NEW.add('acc:'+a.id); }); }
+Object.assign(PAGE_TITLES,{accts:'Cash & Bank'}); NO_NEW.add('accts'); Object.values(ACC_T).forEach(T=>openSecs.add(T.sec));
+{ const g=window.goTo; window.goTo=function(sec,page){ if(String(page).startsWith('accnew:')){ closeMenu(); accEdit(page.slice(7)); return; } ACC_BACK=null; return g.apply(this,arguments); };
+  const r=window.render; window.render=async function(){ await accLoad(); return r.apply(this,arguments); };
+  const l=window.getListHTML; window.getListHTML=async function(p){ return p==='accts'?accHome():String(p).startsWith('acc:')?accBook(p.slice(4)):l.apply(this,arguments); };
+  const b=window.backToList; window.backToList=function(){ if(ACC_BACK&&cur.mode==='form'){ const id=ACC_BACK, a=accGet(id); ACC_BACK=null; if(a) return goTo(ACC_T[a.type].sec,'acc:'+id); } ACC_BACK=null; return b.apply(this,arguments); };
+  const n=window.newForm; window.newForm=function(){ ACC_BACK=null; return n.apply(this,arguments); };
+  /* a new financial year starts with each closing balance; its transfers stay in the old year */
+  const c=window.loyCarry; window.loyCarry=async function(tn,sdb,rows,up,fy){ if(tn!=='settings') return c.apply(this,arguments); const B=await accCalc(sdb); return rows.filter(r=>!String(r.key).startsWith('atx:')).map(r=>String(r.key).startsWith('acc:')?{...r,open:up?(B.get(r.id)||{bal:0}).bal:0,openDate:fy?fy.slice(0,4)+'-04-01':''}:r); }; }
+/* ── pages ── */
+const accAdd=t=>`<button type="button" class="ac-add" onclick="accEdit('${t}')"><i class="ti ti-plus"></i> Add ${ACC_T[t].one}</button>`;
+async function accHome(){ const B=await accCalc(), t=x=>r2(accOpen(x).reduce((s,a)=>s+B.get(a.id).bal,0)), shut=ACC.list.filter(a=>a.closed);
+  const row=a=>{ const b=B.get(a.id), low=a.type==='petty'&&(b.bal<0||(fN(a.low)>0&&b.bal<fN(a.low))), to=accGet(a.to); return `<button type="button" class="ac-r" onclick="goTo('${ACC_T[a.type].sec}','acc:${a.id}')"><i class="ti ti-${ACC_T[a.type].icon} ${a.type}"></i><span><b>${esc(a.name)}</b><small>${esc(a.type==='petty'?(a.by?'Kept by '+a.by:'Petty cash'):a.type==='bank'?(a.no?'A/c ending '+a.no:'Bank account'):(to?'Settles to '+to.name:'Payment gateway'))}</small></span><em class="${low||b.bal<0?'low':''}">${accFmt(b.bal)}${low?'<small>Low</small>':a.type==='pg'&&b.bal>0?'<small>to come</small>':''}</em></button>`; };
+  return `<div class="ac"><div class="ac-s"><div><small>Petty cash</small><b>${accFmt(t('petty'))}</b></div><div><small>Bank</small><b>${accFmt(t('bank'))}</b></div><div><small>To come from gateways</small><b class="w">${accFmt(t('pg'))}</b></div></div>
+    ${accOpen().length>1?`<div class="ac-b"><button type="button" class="btn" onclick="accMove()"><i class="ti ti-arrows-exchange"></i> Move money between accounts</button></div>`:''}
+    <div class="ac-g">${Object.entries(ACC_T).map(([k,T])=>`<div><h4>${T.name}</h4>${accOpen(k).length?`<div class="ac-l">${accOpen(k).map(row).join('')}</div>`:''}${accAdd(k)}</div>`).join('')}</div>
+    ${accOpen().length?`<h4>Money goes here by itself</h4><div class="ac-l ac-p"><p>Used for new payments, POS bills and expenses. You can still choose another account on each one.</p>${ACC_M.map(([k,l])=>`<label><span>${l}</span><select onchange="accDefSet('${k}',this.value)" aria-label="Account for ${l}">${accOpts(ACC.def[k]||'')}</select></label>`).join('')}</div>`:'<p class="ac-n">Add your first account above. After that, each payment and expense can show where the money went or came from.</p>'}
+    ${shut.length?`<h4>Closed accounts</h4><div class="ac-l">${shut.map(row).join('')}</div>`:''}</div>`; }
+async function accDefSet(k,id){ const d=(await db.settings.get('accdef')||{}).def||{}; if(id) d[k]=id; else delete d[k]; await db.settings.put({key:'accdef',def:d}); ACC.def=d; toast('Saved'); }
+const ACF={m:'',q:''};
+async function accBook(id){ const a=accGet(id); if(!a) return '<div class="empty"><i class="ti ti-wallet"></i><p>This account was removed.</p></div>'; if(ACF.id!==id) Object.assign(ACF,{id,m:'',n:60}); const b=(await accCalc()).get(id), T=ACC_T[a.type], ms=[...new Set(b.rows.map(r=>r.date.slice(0,7)))].sort().reverse(), R=b.rows.filter(r=>!ACF.m||r.date.startsWith(ACF.m)), sm=f=>r2(R.filter(f).reduce((s,r)=>s+Math.abs(r.amt),0)), fee=r2(R.filter(r=>r.t==='exp').reduce((s,r)=>s-r.amt,0));
+  const mn=m=>new Date(m+'-01T00:00:00').toLocaleString('en-IN',{month:'long',year:'numeric'}), low=a.type==='petty'&&fN(a.low)>0&&b.bal<fN(a.low);
+  const bt=(c,i,l,f)=>`<button type="button" class="btn ${c}" onclick="${f}"><i class="ti ti-${i}"></i> ${l}</button>`;
+  const B=a.closed?[bt('bp','rotate','Open this account again',`accShut('${id}',false)`)]:a.type==='petty'?[bt('bp','minus','Add expense',`accExp('${id}')`),bt('','plus','Add money',`accMove('','${id}')`),bt('','checklist','Count cash',`accCount('${id}')`)]:a.type==='bank'?[bt('bp','arrows-exchange','Move money',`accMove('${id}','')`),bt('','minus','Add expense',`accExp('${id}')`),bt('','file-import','Bank statement',"goTo('more','bank')")]:[bt('bp','building-bank','Money reached bank',`accSettle('${id}')`),bt('','minus','Add expense',`accExp('${id}')`)];
+  const L=[...R].reverse(), open=ACF.m?(R.length?r2(R[0].bal-R[0].amt):null):r2(a.open);
+  return `<div class="ac"><div class="ac-s"><div><small>${a.type==='pg'?'To come to bank':'Balance now'}</small><b class="${b.bal<0||low?'w':'g'}">${accFmt(b.bal)}</b>${low?'<small class="w">Below '+fmt(a.low)+'</small>':''}</div><div><small>Money in</small><b>${fmt(sm(r=>r.amt>0))}</b></div><div><small>${a.type==='pg'?'Charges':'Money out'}</small><b>${fmt(a.type==='pg'?fee:sm(r=>r.amt<0))}</b></div></div>
+    <div class="ac-b">${B.join('')}</div>
+    <div class="ac-f"><select onchange="ACF.m=this.value;render()" aria-label="Month"><option value="">All of FY ${curFY}</option>${ms.map(m=>`<option value="${m}" ${ACF.m===m?'selected':''}>${mn(m)}</option>`).join('')}</select><button type="button" class="btn" onclick="accXl('${id}')"><i class="ti ti-file-spreadsheet"></i> Excel</button><button type="button" class="btn" onclick="accEdit('${a.type}','${id}')"><i class="ti ti-edit"></i> Edit</button></div>
+    <div class="ac-l">${L.slice(0,ACF.n).map(r=>`<button type="button" class="ac-r ac-t" onclick="accOpenRow('${r.t}','${r.id}','${id}')"><span><b>${esc(r.title)}</b><small>${dpDMY(r.date)}${r.sub?' · '+esc(r.sub):''}</small></span><em class="${r.amt>0?'in':''}">${r.amt>0?'+':'−'}${fmt(Math.abs(r.amt))}<small>Balance ${accFmt(r.bal)}</small></em></button>`).join('')}${L.length>ACF.n?`<button type="button" class="ac-add" onclick="ACF.n+=200;render()">Show more (${L.length-ACF.n})</button>`:''}
+      ${open==null?'':`<div class="ac-r ac-t ac-o"><span><b>Opening balance</b><small>${a.openDate&&!ACF.m?dpDMY(a.openDate):''}</small></span><em>${accFmt(open)}</em></div>`}</div>
+    ${b.old?`<p class="ac-n">${b.old} ${b.old===1?'entry is':'entries are'} dated before the opening balance (${dpDMY(a.openDate)}) and not counted here.</p>`:''}</div>`; }
+function accExp(id){ newForm('expenses','exp'); ACC_BACK=id; }
+function accOpenRow(t,id,acc){ if(t==='atx') return accMoveView(id); cur.sec={payR:'sales',payM:'purchase',exp:'expenses'}[t]; editRecord(t,+id); ACC_BACK=acc; }
+/* ── the account on payments and expenses ── */
+function accOpts(sel,none){ const x=sel&&accGet(sel); return `<option value="">${none||'Not chosen'}</option>`+Object.entries(ACC_T).map(([t,T])=>{ const L=accOpen(t); if(x&&x.closed&&x.type===t) L.push(x); return L.length?`<optgroup label="${T.name}">${L.map(a=>`<option value="${a.id}" ${a.id===sel?'selected':''}>${esc(a.name)}</option>`).join('')}</optgroup>`:''; }).join(''); }
+function accField(p,rec,id,label){ if(!accOpen().length&&!(rec&&rec.acc)) return ''; const sel=id?rec.acc||'':ACC_BACK||accDef({exp:'Cash',pr:'Cash',pm:'Cash'}[p]); setTimeout(()=>{ const m=document.getElementById(p+'-mode'), a=document.getElementById(p+'-acc'); if(!m||!a) return; let own=!!id||!!ACC_BACK; if(ACC_BACK&&!id) accModeFor(m,a.value); if(!id&&!ACC_BACK) a.value=accDef(m.value); const h=()=>accHint(p); m.addEventListener('change',()=>{ if(!own) a.value=accDef(m.value); h(); }); a.addEventListener('change',()=>{ own=!!a.value; if(a.value) accModeFor(m,a.value); h(); }); h(); },0);
+  return `<div class="fr"><div class="fg"><label>${label}</label><select id="${p}-acc">${accOpts(sel)}</select><div id="${p}-acch" class="ac-h"></div></div><div class="fg"></div></div>`; }
+function accModeFor(m,id){ const a=accGet(id); if(!a) return; const w=a.type==='petty'?'Cash':m.value==='Cash'?(a.type==='bank'?'Bank Transfer':'UPI'):''; if(w) m.value=w; }
+async function accHint(p){ const a=document.getElementById(p+'-acc'), h=document.getElementById(p+'-acch'); if(!a||!h) return; const id=a.value, b=id?await accBal(id):0; if(a.value===id) h.textContent=id?'Balance '+accFmt(b):''; }
+const accVal=p=>{ const e=document.getElementById(p+'-acc'); return e?{acc:e.value}:{}; };
+const accByName=n=>{ const k=String(n||'').trim().toLowerCase(), a=k&&accOpen('bank').find(x=>x.name.toLowerCase()===k); return a?a.id:''; };
+const accBank=r=>{ const a=accByName(r.acct); return a?{acc:a}:{}; };
+/* POS: shown only when a payment type has more than one account to choose from */
+const accPosL=m=>accOpen().filter(a=>m==='Cash'?a.type==='petty':a.type!=='petty');
+const accPosId=m=>{ const x=accGet(ACC.pos[m]); return x&&!x.closed?x.id:accDef(m); };
+const accPosVal=m=>{ const a=accPosId(m); return a?{acc:a}:{}; };
+function accPosHtml(){ const m=POS.mode; if(!['Cash','UPI','Card'].includes(m)||accPosL(m).length<2) return ''; const s=accPosId(m); return `<label class="ac-pos">Goes to <select id="pos-acc" onchange="ACC.pos['${m}']=this.value" aria-label="Account this money goes to">${s?'':'<option value="">Not chosen</option>'}${accPosL(m).map(a=>`<option value="${a.id}" ${a.id===s?'selected':''}>${esc(a.name)}</option>`).join('')}</select></label>`; }
+/* ── add or edit an account ── */
+const accHead=t=>`<div class="ac-hd"><b>${t}</b><button type="button" class="btn btn-sm" onclick="loyClose()" aria-label="Close">✕</button></div>`;
+function accEdit(type,id){ const a=id?accGet(id):{type}, T=ACC_T[type], used=k=>{ const x=accGet(ACC.def[k]); return x&&x.id!==id?' <small>(now '+esc(x.name)+')</small>':''; }, tick=k=>id?ACC.def[k]===id:!accGet(ACC.def[k])&&(type==='bank'?k==='Bank':type==='pg'?k!=='Cash'&&k!=='Bank':false), pv=fyPrevKnown();
+  const m=loyModal(`<div class="ac-m" data-type="${type}" data-id="${id||''}">${accHead((id?'Edit ':'Add ')+T.one)}
+    <label>Name (shows in the menu)<input id="ac-name" maxlength="40" value="${esc(a.name||'')}" placeholder="For example ${T.ph}"></label>
+    ${type==='petty'?`<label>Kept by (optional)<input id="ac-by" maxlength="40" value="${esc(a.by||'')}" placeholder="Name of the person"></label>`:type==='bank'?`<label>Last 4 digits of the account (optional)<input id="ac-no" inputmode="numeric" maxlength="4" value="${esc(a.no||'')}"></label>`:`<label>Settles to<select id="ac-to"><option value="">Not chosen</option>${accOpen('bank').map(b=>`<option value="${b.id}" ${(a.to||(accOpen('bank').length===1?accOpen('bank')[0].id:''))===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label><label>Usual gateway charge % (optional)<input id="ac-fee" type="number" min="0" max="20" step="any" value="${a.fee||''}" placeholder="0"></label>`}
+    <div class="ac-2"><label>${type==='pg'?'Already waiting there (₹)':'Opening balance (₹)'}<input id="ac-open" type="number" step="any" value="${a.open||''}" placeholder="0"></label><label>As on date<input id="ac-date" type="date" value="${id?a.openDate||'':today()}"></label></div>
+    ${id&&pv?`<button type="button" class="btn btn-sm" onclick="accPrev('${id}')">Use the closing balance of FY ${pv}</button>`:''}
+    ${type==='petty'?`<label>Warn when the balance is below ₹ (optional)<input id="ac-low" type="number" min="0" step="any" value="${a.low||''}" placeholder="0"></label>`:''}
+    <div class="ac-u"><b>Money goes here by itself when paid by</b>${ACC_M.map(([k,l])=>`<label><input type="checkbox" class="ac-d" value="${k}" ${tick(k)?'checked':''}> ${l}${used(k)}</label>`).join('')}</div>
+    <button type="button" class="btn bp ac-go" onclick="accSave()"><i class="ti ti-check"></i> Save</button>
+    ${id?`<div class="ac-2" style="margin-top:8px"><button type="button" class="btn" onclick="accShut('${id}',${!a.closed})">${a.closed?'Open again':'Close this account'}</button>${accNoDel()?'':`<button type="button" class="btn btn-danger" onclick="accDel('${id}')"><i class="ti ti-trash"></i> Delete</button>`}</div>`:''}</div>`,440); if(!id) setTimeout(()=>{ const e=m.querySelector('#ac-name'); if(e) e.focus(); },50); }
+async function accSave(){ const m=document.querySelector('.ac-m'); if(!m||m.dataset.busy) return; const {type,id}=m.dataset, name=v('ac-name').trim(), g=k=>{ const e=document.getElementById(k); return e?e.value.trim():''; }; if(!name){ toast('Enter a name','error'); document.getElementById('ac-name').focus(); return; }
+  if(ACC.list.some(a=>a.id!==id&&a.name.toLowerCase()===name.toLowerCase())){ toast('Another account already has this name','error'); return; }
+  m.dataset.busy=1; const old=id?await db.settings.get('acc:'+id):null, nid=id||accUid(); await db.settings.put({...(old||{key:'acc:'+nid,id:nid,type,seq:Date.now()}),name,open:r2(g('ac-open')),openDate:g('ac-date'),by:g('ac-by'),no:g('ac-no'),to:g('ac-to'),fee:fN(g('ac-fee')),low:fN(g('ac-low'))});
+  const D={...((await db.settings.get('accdef')||{}).def||{})}; m.querySelectorAll('.ac-d').forEach(c=>{ if(c.checked) D[c.value]=nid; else if(D[c.value]===nid) delete D[c.value]; }); await db.settings.put({key:'accdef',def:D});
+  loyClose(); toast(id?'Account saved':name+' added'); await accLoad(); if(cur.mode==='form'){ renderSidebar(); return; } if(id) render(); else goTo(ACC_T[type].sec,'acc:'+nid); }
+async function accShut(id,x){ const a=await db.settings.get('acc:'+id); if(!a) return; const b=await accBal(id); if(x&&Math.abs(b)>0.004&&!confirm(a.name+' still has '+accFmt(b)+'. Close it anyway?\n\nIts entries stay, and you can open it again.')) return; await db.settings.put({...a,closed:!!x}); loyClose(); toast(x?'Account closed. Its entries stay.':'Account is open again'); x?goTo('expenses','accts'):render(); }
+async function accDel(id){ const a=accGet(id), has=async t=>(await db[t].filter(r=>r.acc===id).count())>0; if(accNoDel()||!a) return; if(await has('payR')||await has('payM')||await has('exp')||(await accRows(null,'atx:')).some(t=>t.from===id||t.to===id)){ toast('This account has entries, so it can\'t be deleted. Close it instead.','error'); return; }
+  if(!confirm('Delete '+a.name+'? This cannot be undone.')) return; await db.settings.delete('acc:'+id); loyClose(); toast('Account deleted','info'); goTo('expenses','accts'); }
+function fyPrevKnown(){ const y=+curFY.slice(0,4)-1, f=y+'-'+String(y+1).slice(2); return fyKnown().includes(f)?f:''; }
+async function accPrev(id){ const f=fyPrevKnown(); if(!f) return; const d=fyOpen(f); try{ const b=(await accCalc(d)).get(id); if(!b){ toast('This account is not in FY '+f,'error'); return; } sv('ac-open',b.bal); sv('ac-date',curFY.slice(0,4)+'-04-01'); toast('Closing balance of FY '+f+': '+accFmt(b.bal)+'. Press Save to keep it.','info'); } finally{ d.close(); } }
+/* ── move money ── */
+function accMove(from,to){ const a=accGet(to), b=accOpen('bank'), f=from||(a&&a.type==='petty'&&b.length===1?b[0].id:''); if(accOpen().length<2){ const t=a&&a.type==='petty'?'bank':'petty'; toast('Add another account first, so the money has a place to come from or go to','error'); accEdit(t); return; }
+  loyModal(`<div class="ac-m">${accHead(a&&a.type==='petty'?'Add money to '+esc(a.name):'Move money')}<label>From<select id="am-from" onchange="accHint('am')">${accOpts(f)}</select></label><label>To<select id="am-to">${accOpts(to||'')}</select></label><div class="ac-2"><label>Amount (₹)<input id="am-amt" type="number" min="0" step="any" placeholder="0.00"></label><label>Date<input id="am-date" type="date" value="${today()}"></label></div><label>Note (optional)<input id="am-note" maxlength="100"></label><button type="button" class="btn bp ac-go" onclick="accMoveSave()"><i class="ti ti-check"></i> Save</button></div>`,440); setTimeout(()=>{ const e=document.getElementById(f&&to?'am-amt':f?'am-to':'am-from'); if(e) e.focus(); },50); }
+async function accMoveSave(){ const from=v('am-from'), to=v('am-to'), amt=r2(v('am-amt')), date=v('am-date'); const m=document.querySelector('.ac-m'); if(!m||m.dataset.busy) return; if(!from||!to){ toast('Choose both accounts','error'); return; } if(from===to){ toast('Choose two different accounts','error'); return; } if(!(amt>0)){ toast('Enter the amount','error'); return; } if(!date){ toast('Enter the date','error'); return; }
+  const b=await accBal(from); if(amt>b+0.004&&accGet(from).type==='petty'&&!confirm(accGet(from).name+' has only '+accFmt(b)+'. Save anyway?')) return; m.dataset.busy=1; await accPutTx({date,from,to,amt,note:v('am-note').trim()}); loyClose(); toast(fmt(amt)+' moved to '+accGet(to).name); render(); }
+async function accPutTx(o){ const key='atx:'+accUid(); await db.settings.put({key,at:Date.now(),by:window._authUser||'',...o}); return key; }
+/* ── payment gateway: money reached the bank ── */
+async function accSettle(id){ const a=accGet(id), b=await accBal(id), B=accOpen('bank'); if(!B.length){ toast('Add your bank account first','error'); accEdit('bank'); return; } const g=b>0?b:0, f=r2(g*fN(a.fee)/100);
+  loyModal(`<div class="ac-m" data-id="${id}">${accHead('Money from '+esc(a.name)+' reached the bank')}<label>Bank<select id="as-to">${B.map(x=>`<option value="${x.id}" ${x.id===a.to?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><div class="ac-2"><label>Customers paid (₹)<input id="as-g" type="number" min="0" step="any" value="${g||''}" oninput="accSetCalc(1)"></label><label>Date<input id="as-d" type="date" value="${today()}"></label></div><div class="ac-2"><label>Gateway charge (₹)<input id="as-f" type="number" min="0" step="any" value="${f||''}" placeholder="0" oninput="accSetCalc(2)"></label><label>GST on the charge (₹)<input id="as-t" type="number" min="0" step="any" value="${r2(f*0.18)||''}" placeholder="0" oninput="accSetCalc()"></label></div><div id="as-n" class="ac-net"></div><p class="ac-n">Check the charge with the gateway's own report. It is saved as an expense, Bank & Gateway Charges.</p><button type="button" class="btn bp ac-go" onclick="accSetSave()"><i class="ti ti-check"></i> Save</button></div>`,440); accSetCalc(); }
+function accSetCalc(x){ const a=accGet(document.querySelector('.ac-m').dataset.id); if(x===1&&fN(a.fee)) sv('as-f',r2(fN(v('as-g'))*fN(a.fee)/100)||''); if(x) sv('as-t',r2(fN(v('as-f'))*0.18)||''); const n=r2(fN(v('as-g'))-fN(v('as-f'))-fN(v('as-t'))); document.getElementById('as-n').innerHTML=`<span>Reached bank</span><b>${accFmt(n)}</b>`; return n; }
+async function accSetSave(){ const m=document.querySelector('.ac-m'); if(!m||m.dataset.busy) return; const id=m.dataset.id, a=accGet(id), g=r2(v('as-g')), f=r2(v('as-f')), t=r2(v('as-t')), n=r2(g-f-t), date=v('as-d'), to=v('as-to'); if(!(g>0)||!date){ toast('Enter the amount and date','error'); return; } if(f<0||t<0||!(n>0)){ toast('The charges are more than the amount','error'); return; }
+  m.dataset.busy=1; const key='atx:'+accUid();
+  try{ await db.transaction('rw',db.settings,db.exp,async()=>{ let exp=null; if(f+t>0) exp=await db.exp.add({date,category:'Bank & Gateway Charges',description:a.name+' charge on '+fmt(g),amount:r2(f+t),vendor:a.name,ref:'',mode:'Bank Transfer',itemId:null,units:0,linkItem:false,notes:'Charge '+fmt(f)+(t?' + GST '+fmt(t):''),acc:id,atx:key}); await db.settings.put({key,at:Date.now(),by:window._authUser||'',date,from:id,to,amt:n,settle:true,gross:g,fee:f,gst:t,exp,note:f+t>0?fmt(g)+' less charges '+fmt(r2(f+t)):''}); }); }catch(e){ m.dataset.busy=''; toast('Not saved: '+e.message,'error'); return; }
+  loyClose(); toast(fmt(n)+' reached '+accGet(to).name); render(); }
+/* ── count the cash ── */
+async function accCount(id){ const a=accGet(id), b=await accBal(id); loyModal(`<div class="ac-m" data-id="${id}" data-bal="${b}">${accHead('Count cash: '+esc(a.name))}<div class="ac-net"><span>Should be there</span><b>${accFmt(b)}</b></div><label>Cash counted now (₹)<input id="ax-c" type="number" min="0" step="any" oninput="accCntCalc()"></label><div id="ax-d" class="ac-n"></div><label>Reason (optional)<input id="ax-n" maxlength="100"></label><button type="button" class="btn bp ac-go" onclick="accCntSave()"><i class="ti ti-check"></i> Save</button></div>`,400); setTimeout(()=>{ const e=document.getElementById('ax-c'); if(e) e.focus(); },50); }
+function accCntCalc(){ const d=r2(fN(v('ax-c'))-fN(document.querySelector('.ac-m').dataset.bal)); document.getElementById('ax-d').innerHTML=v('ax-c')===''?'':!d?'<b class="g">The cash is correct</b>':`<b class="w">${fmt(Math.abs(d))} ${d<0?'short':'more'}</b>. Saving changes the balance to the counted cash.`; return d; }
+async function accCntSave(){ const m=document.querySelector('.ac-m'); if(!m||m.dataset.busy) return; if(v('ax-c')===''){ toast('Enter the cash counted','error'); return; } const d=accCntCalc(); m.dataset.busy=1; if(d) await accPutTx({date:today(),from:m.dataset.id,diff:d,note:v('ax-n').trim()}); loyClose(); toast(d?'Balance changed to the counted cash':'The cash is correct'); render(); }
+async function accMoveView(key){ const t=await db.settings.get(key); if(!t) return; const nm=i=>{ const a=accGet(i); return a?esc(a.name):'—'; }, r=(a,b)=>`<div class="ac-net" style="font-size:13.5px"><span>${a}</span><b>${b}</b></div>`;
+  loyModal(`<div class="ac-m">${accHead(t.diff!=null?'Cash count difference':t.settle?'Money reached the bank':'Money moved')}${r('Date',dpDMY(t.date))}${t.diff!=null?r('Account',nm(t.from))+r('Difference',accFmt(t.diff)):r('From',nm(t.from))+r('To',nm(t.to))+(t.settle?r('Customers paid',fmt(t.gross))+r('Gateway charge',fmt(t.fee))+r('GST on the charge',fmt(t.gst))+r('Reached bank',fmt(t.amt)):r('Amount',fmt(t.amt)))}${t.note&&!t.settle?r('Note',esc(t.note)):''}${t.by?r('Entered by',esc(t.by)):''}${accNoDel()?'<p class="ac-n">Only the admin can delete this entry.</p>':`<button type="button" class="btn btn-danger ac-go" onclick="accTxDel('${key}')"><i class="ti ti-trash"></i> Delete this entry</button>`}</div>`,400); }
+async function accTxDel(key){ if(accNoDel()) return; const t=await db.settings.get(key); if(!t||!confirm('Delete this entry?'+(t.exp?' The gateway charge saved with it is deleted too.':'')+' This cannot be undone.')) return; await db.transaction('rw',db.settings,db.exp,async()=>{ if(t.exp){ const e=await db.exp.get(t.exp); if(e&&e.atx===key) await db.exp.delete(t.exp); } await db.settings.delete(key); }); loyClose(); toast('Deleted','info'); render(); }
+async function accXl(id){ const a=accGet(id), b=(await accCalc()).get(id), R=b.rows.filter(r=>!ACF.m||r.date.startsWith(ACF.m)), o=R.length?r2(R[0].bal-R[0].amt):r2(a.open); const ws=XLSX.utils.aoa_to_sheet([[co.name||''],[a.name+' ('+ACC_T[a.type].name+')'],[],['Date','Details','Note','Money in','Money out','Balance'],['','Opening balance','','','',o],...R.map(r=>[dpDMY(r.date),r.title,r.sub,r.amt>0?r.amt:'',r.amt<0?-r.amt:'',r.bal])]); ws['!cols']=[12,34,40,13,13,14].map(w=>({wch:w})); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Book'); XLSX.writeFile(wb,(a.name.replace(/[^\w\- ]+/g,'').trim()||'Account')+' '+(ACF.m||'FY '+curFY)+'.xlsx'); }
+/* ── bank statement: a line can be a transfer with another account ── */
+const accBkOpts=r=>accOpen().filter(a=>a.id!==(accByName(r.acct)||ACC.def.Bank)).map(a=>`<option value="acc:${a.id}">${r.credit?'Money from':'Money to'} ${esc(a.name)}</option>`).join('');
+async function accBkPost(r,id,amt){ const bank=accByName(r.acct)||accDef('Bank Transfer'), o=accGet(id); if(!bank) throw new Error('Add your bank account in Cash & Bank first'); if(!o||bank===id) throw new Error('Choose another account'); const from=r.credit?id:bank, to=r.credit?bank:id, near=d=>Math.abs((new Date(d)-new Date(r.date))/864e5)<=5;
+  const had=(await accRows(null,'atx:')).find(t=>!t.bankId&&t.from===from&&t.to===to&&Math.abs(fN(t.amt)-amt)<0.01&&near(t.date)); if(had) await db.settings.update(had.key,{bankId:r.id}); else await accPutTx({date:r.date,from,to,amt:r2(amt),bankId:r.id,note:'From bank statement'+(r.ref?' '+r.ref:'')}); return (r.credit?'Money from ':'Money to ')+o.name+(had?' (matched)':''); }
+{ const st=document.createElement('style'); st.textContent=`.ac{max-width:1080px}.ac h4{font-size:12.5px;color:#475569;margin:14px 2px 6px;font-weight:700}.ac-s{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:760px}.ac-s>div{background:#fff;border:1px solid var(--border);border-radius:10px;padding:9px 12px}.ac-s small{display:block;color:#64748b;font-size:11.5px;line-height:1.3}.ac-s b{font-size:17px}.ac .w,.ac-m .w{color:#b45309}.ac .g,.ac-m .g{color:#15803d}
+.ac-b,.ac-f{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.ac-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px;align-items:start}.ac-l{background:#fff;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.ac-r{display:flex;align-items:center;gap:11px;width:100%;padding:10px 12px;border:0;border-top:1px solid #eef2f6;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}.ac-r:first-child{border-top:0}.ac-r:hover{background:#f8fafc}.ac-r>i{font-size:19px;width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:none;background:#ecfdf5;color:#0f6e56}.ac-r>i.bank{background:#eff6ff;color:#1d4ed8}.ac-r>i.pg{background:#fff7ed;color:#b45309}.ac-r span{flex:1;min-width:0;overflow-wrap:anywhere}.ac-r b{display:block;font-size:13.5px;font-weight:600}.ac-r small{display:block;color:#64748b;font-size:11.5px;font-weight:400}.ac-r em{font-style:normal;font-weight:700;font-size:14px;text-align:right;white-space:nowrap}.ac-r em.in{color:#15803d}.ac-r em.low{color:#b45309}.ac-o{cursor:default;background:#f8fafc}
+.ac-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:38px;margin-top:8px;border:1.5px dashed #1d9e75;background:#f0fdf9;color:#0f6e56;font:inherit;font-weight:600;font-size:13px;border-radius:9px;cursor:pointer}.ac-n{font-size:12.5px;color:#475569;line-height:1.45;margin:8px 2px}.ac-h{font-size:11.5px;color:#475569;padding-top:3px;min-height:16px}
+.ac-p{padding:10px 12px;max-width:560px}.ac-p p{font-size:12.5px;color:#475569;margin:0 0 6px}.ac-p label{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:13px}.ac-p label span{flex:1}.ac-p select,.ac-f select{padding:7px 9px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;font-size:13px;max-width:200px}
+.ac-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px;margin-bottom:6px}.ac-m>label,.ac-2>label{display:block;font-size:12.5px;color:#475569;margin-top:9px}.ac-m input:not([type=checkbox]),.ac-m select{display:block;width:100%;margin-top:3px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;background:#fff;color:#0f172a}.ac-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ac-u{border:1px solid #e2e8f0;border-radius:9px;padding:9px 11px;margin-top:12px;font-size:13px}.ac-u label{display:flex;gap:8px;align-items:center;padding:4px 0}.ac-u small{color:#64748b}.ac-go{width:100%;justify-content:center;margin-top:12px;min-height:40px}.ac-net{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1px solid #eef2f6;font-size:15px;margin-top:4px}.ac-net b{text-align:right;overflow-wrap:anywhere}
+.ac-pos{display:flex!important;align-items:center;gap:6px}.ac-pos select{max-width:150px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:13px}.ni .ti-plus{color:var(--g)}
+@media(max-width:768px){.ac-g{display:block}.ac-s{gap:6px}.ac-s>div{padding:7px 9px}.ac-s b{font-size:14.5px}.ac-s small{font-size:10.5px}.ac-b .btn,.ac-f .btn{flex:1 1 auto;justify-content:center;min-height:38px!important;padding:6px 8px;font-size:12.5px}.ac-f select{flex:1 1 120px;min-width:0}.ac-p select{max-width:170px}}`; document.head.appendChild(st); }
+accLoad().then(()=>{ try{ renderSidebar(); }catch(e){} });
+
+/* ══════════════════════════════════════════════════════
+   BUSINESS TYPE AND MENUS — each company ticks what it does (one or more) and which menus it wants to see.
+   Turning a menu off only hides it: nothing is deleted, and links to old documents still work. Without a choice everything stays as before.
+══════════════════════════════════════════════════════ */
+const BZ_F=[['pos','POS Billing','Fast billing at a counter','device-mobile-dollar',['pos']],['loyalty','Loyalty Points','Points for repeat customers','gift',['loyalty']],['svc','Services and Rates','Work billed by hour, month or project, without stock','briefcase',['svc']],['rep','Repeat Invoices','The same invoice again every month','repeat',['rep']],['qt','Quotations','Price offers to customers','file-text',['qt']],['so','Sales Orders','Orders taken before the invoice','truck',['so']],['dc','Delivery Challans & Dispatch','Goods sent before or with the bill','truck-delivery',['dc']],['prl','Price Lists','Prices to share with customers','list-details',['prl']],['po','Purchase Orders and GRN','Orders to vendors and goods received','clipboard-list',['po','grn']],['stock','Items and Stock','Sales and purchase items, quantities, adjustments','package',['items','pitems','adj']],['conv','Processing / Packing','Making or packing your own products','building-factory-2',['conv']],['money','Cash & Bank','Petty cash, bank and payment gateways','cash-banknote',['accts']]];
+const BZ_T=[['trade','Buy and sell','Wholesale, trading, online seller','shopping-bag',['stock','po','prl','qt','so','dc','money']],['retail','Retail shop','Counter billing, barcodes, loyalty points','building-store',['pos','loyalty','stock','po','so','money']],['make','Make or pack products','Raw material, processing, batches','building-factory-2',['stock','conv','po','prl','qt','so','dc','money']],['service','Services and consultancy','Fees by hour, month or project. No stock','briefcase',['svc','rep','qt','money']],['repair','Service with parts','Repair, installation, maintenance','tool',['svc','rep','qt','so','dc','stock','po','money']]];
+const BZ_NEW=['svc','rep'];   // new menus: off until a company asks for them
+const bzOn=k=>BZ&&BZ.on&&typeof BZ.on[k]==='boolean'?BZ.on[k]:!BZ_NEW.includes(k);
+let BZ=null, BZ_E=null, MENU_ALL=null, REP_DUE=0;
+async function bzLoad(){ try{ BZ=await db.settings.get('biz')||null; const T=today(); REP_DUE=(await accRows(null,'rep:')).filter(r=>!r.paused&&r.next&&r.next<=T).length;
+  if(!BZ){ const k=coKey('sb_biz_new'), s=localStorage.getItem(k); if(s&&(!SYNC_ON||SY.linked)){ await db.settings.put({key:'biz',...bzFrom(JSON.parse(s))}); localStorage.removeItem(k); BZ=await db.settings.get('biz'); } } }catch(e){ console.warn('business type',e); } bzMenu(); }
+const bzFrom=types=>{ const on={}, F=new Set(types.flatMap(t=>(BZ_T.find(x=>x[0]===t)||[,,,,[]])[4])); BZ_F.forEach(([k])=>on[k]=types.length?F.has(k):!BZ_NEW.includes(k)); return {types,on}; };
+function bzMenu(){ if(!MENU_ALL){ const S=s=>MENU.find(m=>m.sec===s).items; { const x=S('sales'), i=x.findIndex(y=>y.page==='inv'); x.splice(i+1,0,{page:'rep',label:'Repeat Invoices',icon:'repeat'}); x.splice(x.findIndex(y=>y.page==='customers')+1,0,{page:'svc',label:'Services and Rates',icon:'briefcase'}); } { const x=S('more'); x.splice(x.findIndex(y=>y.page==='settings'),0,...(SYNC_ON?[]:[{page:'cos',label:'My Companies',icon:'building'}]),{page:'biz',label:'Business Type & Menus',icon:'layout-grid'}); } MENU_ALL=MENU.filter(m=>!m.acc).map(m=>({...m})); }
+  const off=new Set(BZ_F.filter(f=>!bzOn(f[0])).flatMap(f=>f[4])); if(!bzOn('stock')&&!bzOn('svc')) off.delete('items');
+  const L=MENU_ALL.map(m=>m.top?m:{...m,items:m.items.filter(i=>!off.has(i.page)).map(i=>i.page==='rep'&&REP_DUE?{...i,label:`Repeat Invoices <b class="bz-n">${REP_DUE}</b>`}:i)}).filter(m=>m.top||m.items.length);
+  if(bzOn('money')){ const A=MENU.filter(m=>m.acc), i=L.findIndex(m=>m.sec==='expenses'); L.splice(i+1,0,...A); } MENU.splice(0,MENU.length,...L); }
+Object.assign(PAGE_TITLES,{biz:'Business Type & Menus',cos:'My Companies',svc:'Services and Rates',rep:'Repeat Invoices'}); ['biz','cos','svc','rep'].forEach(p=>NO_NEW.add(p));
+{ const a=window.accMenu; window.accMenu=function(){ if(MENU_ALL) MENU.splice(0,MENU.length,...MENU_ALL.map(m=>({...m}))); return a.apply(this,arguments); };
+  const l=window.accLoad; window.accLoad=async function(){ await l.apply(this,arguments); await bzLoad(); };
+  const g=window.getListHTML; window.getListHTML=async function(p){ return p==='biz'?bzPage():p==='cos'?cosPage():p==='svc'?svcPage():p==='rep'?repPage():g.apply(this,arguments); };
+  const t=window.goTo; window.goTo=function(sec,page){ if(page!=='biz') BZ_E=null; return t.apply(this,arguments); };
+  if(!SYNC_ON){ const r=window.renderSidebar; window.renderSidebar=function(){ const x=r.apply(this,arguments); const C=cosList(); if(C.length>1){ const b=document.createElement('button'); b.type='button'; b.className='bz-co'; b.title='Change company'; b.innerHTML=`<i class="ti ti-building"></i><span>${esc(cosName(curCo))}</span><i class="ti ti-selector"></i>`; b.onclick=()=>goTo('more','cos'); const v=document.querySelector('#sb .ver-tag'); if(v) v.after(b); } return x; }; } }
+/* ── the page: types first, then menus ── */
+function bzPage(){ const first=!SYNC_ON&&curCo==='c1'&&!String(co.name||'').trim(); if(!BZ_E){ const b=BZ||{types:[],on:null}; BZ_E={neu:false,types:[...(b.types||[])],on:Object.fromEntries(BZ_F.map(([k])=>[k,bzOn(k)]))}; } const E=BZ_E;
+  const go=E.neu?['plus','Create company','cosCreate()']:first?['arrow-right','Next: company name','bzSave(true)']:['check','Save','bzSave()'];
+  return `<div class="ac bz"><h3>What does ${E.neu?'the new company':'your business'} do?</h3><p class="ac-n" style="margin-top:2px">Tick all that apply. This sets the menus for you, and you can change it at any time.</p>
+    <div class="bz-t">${BZ_T.map(([k,n,s,i])=>`<button type="button" role="checkbox" aria-checked="${E.types.includes(k)}" class="${E.types.includes(k)?'on':''}" onclick="bzType('${k}')"><i class="ti ti-${i}"></i><span><b>${n}</b><small>${s}</small></span><i class="ti ti-${E.types.includes(k)?'square-check-filled':'square'} k"></i></button>`).join('')}</div>
+    <h4>Menus to show</h4><p class="ac-n" style="margin-top:0">Turning a menu off only hides it. Nothing is deleted. Customers, invoices, bills, payments and expenses always show.</p>
+    <div class="ac-l">${BZ_F.map(([k,n,s,i])=>`<button type="button" role="switch" aria-checked="${!!E.on[k]}" class="ac-r" onclick="bzTog('${k}')"><i class="ti ti-${i}"></i><span><b>${esc(n)}</b><small>${s}</small></span><em class="bz-s ${E.on[k]?'on':''}"></em></button>`).join('')}</div>
+    ${E.neu?`<div class="fc" style="margin-top:12px"><div class="fr"><div class="fg"><label class="r">Company name</label><input id="cos-name" maxlength="60" value="${esc(E.name||'')}" oninput="BZ_E.name=this.value"></div><div class="fg"><label>State</label><input id="cos-state" list="cos-states" value="${esc(E.state||'')}" oninput="BZ_E.state=this.value"><datalist id="cos-states">${Object.keys(STATE_CODES).sort().map(s=>`<option value="${s}">`).join('')}</datalist></div></div><p class="ac-n">Address, GSTIN, logo and bill numbers come next, in Settings.</p></div>`:''}
+    <div class="ac-b"><button type="button" class="btn bp" id="bz-go" onclick="${go[2]}"><i class="ti ti-${go[0]}"></i> ${go[1]}</button>${E.neu?`<button type="button" class="btn" onclick="goTo('more','cos')">Cancel</button>`:first?`<button type="button" class="btn" onclick="goTo('more','settings')">Skip</button>`:''}</div></div>`; }
+const bzDraw=()=>{ const c=document.getElementById('cnt'), y=c.scrollTop; c.innerHTML=bzPage(); c.scrollTop=y; };
+function bzType(k){ const E=BZ_E, i=E.types.indexOf(k); i<0?E.types.push(k):E.types.splice(i,1); if(E.types.length) E.on=bzFrom(E.types).on; bzDraw(); }
+function bzTog(k){ BZ_E.on[k]=!BZ_E.on[k]; bzDraw(); }
+async function bzSave(next){ if(accNoDel()){ toast('Only the admin can change the menus of a company','error'); return; } const {types,on}=BZ_E; await db.settings.put({key:'biz',types,on}); BZ_E=null; toast('Menus saved'); if(next) goTo('more','settings'); else render(); }
+/* ── several companies (public copy): each one has its own databases in this browser ── */
+const COS_K='sb_cos';
+function cosList(){ let L=[]; try{ L=JSON.parse(localStorage.getItem(COS_K)||'[]'); }catch(e){} L=Array.isArray(L)?L.filter(c=>c&&/^c\d{1,4}$/.test(c.id)):[]; if(!L.some(c=>c.id==='c1')) L.unshift({id:'c1',name:''}); if(!L.some(c=>c.id===curCo)) L.push({id:curCo,name:''}); return L; }
+const cosPut=L=>{ try{ localStorage.setItem(COS_K,JSON.stringify(L)); }catch(e){} };
+const cosName=id=>{ const c=cosList().find(x=>x.id===id)||{}; return (id===curCo&&String(co.name||'').trim())||c.name||'Company '+id.slice(1); };
+function cosNote(){ if(SYNC_ON) return; const n=String(co.name||'').trim(); window._coName=n||'Company '+curCo.slice(1); const L=cosList(), c=L.find(x=>x.id===curCo), t=((BZ&&BZ.types)||[]).join(','); if(n!==c.name||c.t!==t||!localStorage.getItem(COS_K)){ c.name=n; c.t=t; cosPut(L); } }
+async function cosFind(){ try{ const L=cosList(), n=L.length; (await Dexie.getDatabaseNames()).forEach(d=>{ const m=/^KanakkuPillai_C(c\d{1,4})(?:_FY\d{4}-\d{2})?$/.exec(d); if(m&&!L.some(c=>c.id===m[1])) L.push({id:m[1],name:''}); }); if(L.length>n) cosPut(L); }catch(e){} }   // a company whose name was lost from the list still shows
+async function cosPage(){ const n0=cosList().length; await cosFind(); cosNote(); if(cosList().length!==n0) renderSidebar(); const L=cosList(), nm=t=>String(t||'').split(',').map(k=>(BZ_T.find(x=>x[0]===k)||[])[1]).filter(Boolean).join(' + ');
+  return `<div class="ac bz"><p class="ac-n" style="margin-top:0">Each company has its own customers, items, bills, accounts, menus and settings. Nothing is mixed. Everything is kept in this browser, so take a backup of each company.</p><div class="bz-t">${L.map(c=>`<button type="button" class="${c.id===curCo?'on':''}" ${c.id===curCo?'aria-current="true"':''} onclick="${c.id===curCo?"goTo('dashboard','dashboard')":`cosOpen('${c.id}')`}"><i class="ti ti-${((BZ_T.find(x=>x[0]===String(c.t||'').split(',')[0]))||[,,,'building'])[3]}"></i><span><b>${esc(cosName(c.id))}</b><small>${esc(nm(c.t)||'All menus')}</small></span>${c.id===curCo?'<em>Open now</em>':'<i class="ti ti-chevron-right k"></i>'}</button>`).join('')}</div>
+    <button type="button" class="ac-add" onclick="cosNew()"><i class="ti ti-plus"></i> Add company</button></div>`; }
+function cosNew(){ goTo('more','biz'); BZ_E={neu:true,types:[],on:bzFrom([]).on,name:'',state:''}; }
+function cosOpen(id,to){ if(typeof POS!=='undefined'&&typeof posDraft==='function') posDraft(); try{ sessionStorage.setItem('sb_co',id); localStorage.setItem('sb_co_last',id); if(!localStorage.getItem('sb_fy@'+id)&&id!=='c1') localStorage.setItem('sb_fy@'+id,curFY); if(to) sessionStorage.setItem('sb_go',to); }catch(e){ toast('This browser does not allow saving the choice','error'); return; } location.reload(); }
+async function cosCreate(){ const E=BZ_E, name=String(E.name||'').trim(), b=document.getElementById('bz-go'); if(!E.neu||E.busy) return; if(name.length<2){ toast('Enter the company name','error'); document.getElementById('cos-name').focus(); return; } cosNote(); await cosFind(); const L=cosList(); if(L.some(c=>cosName(c.id).toLowerCase()===name.toLowerCase())){ toast('A company with this name is already there','error'); return; }
+  E.busy=1; b.disabled=true; const id='c'+(Math.max(...L.map(c=>+c.id.slice(1)))+1), d=new Dexie('KanakkuPillai_C'+id+(curFY===FY_LEGACY?'':'_FY'+curFY)); d.version(1).stores(SB_SCHEMA_V1); d.version(2).stores(SB_SCHEMA_V2); d.version(3).stores(SB_SCHEMA);
+  try{ await d.settings.bulkPut([{key:'co',name,addr:'',city:'',state:String(E.state||'').trim(),pin:'',gstin:'',phone:'',email:''},{key:'biz',types:E.types,on:E.on}]); d.close(); L.push({id,name,t:E.types.join(',')}); cosPut(L); }catch(e){ E.busy=0; b.disabled=false; toast('Not created: '+e.message,'error'); return; } cosOpen(id,'settings'); }
+/* ── services: items without stock, with a rate per hour, month, project… ── */
+const SVC_U=['Hour','Day','Month','Project','Visit','Session','Nos'];
+async function svcPage(){ const L=(await db.items.toArray()).filter(i=>i.svc).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  return `<div class="ac"><p class="ac-n" style="margin-top:0">Services have no stock. Choose them on quotations, invoices and POS bills like any item.</p>${L.length?`<div class="ac-l">${L.map(i=>`<button type="button" class="ac-r" onclick="svcEdit(${i.id})"><i class="ti ti-briefcase"></i><span><b>${esc(i.name)}</b><small>${esc(['SAC '+(i.hsn||'not set'),'GST '+(fN(i.taxRate)||0)+'%',i.priceMode==='incl'?'rate includes GST':'GST extra'].join(' · '))}</small></span><em>${fmt(i.sellPrice)}<small>per ${esc(String(i.unit||'').toLowerCase())}</small></em></button>`).join('')}</div>`:''}<button type="button" class="ac-add" onclick="svcEdit()"><i class="ti ti-plus"></i> Add service</button></div>`; }
+async function svcEdit(id){ const i=id?await db.items.get(id):{}; loyModal(`<div class="ac-m" data-id="${id||''}">${accHead(id?'Edit service':'Add service')}<label>Service name<input id="sv-n" maxlength="120" value="${esc(i.name||'')}" placeholder="For example Consulting"></label><div class="ac-2"><label>Rate (₹)<input id="sv-r" type="number" min="0" step="any" value="${i.sellPrice||''}" placeholder="0.00"></label><label>For each<select id="sv-u">${[...new Set([...SVC_U,i.unit].filter(Boolean))].map(u=>`<option ${i.unit===u?'selected':''}>${esc(u)}</option>`).join('')}</select></label></div><div class="ac-2"><label>GST %<select id="sv-g">${[...new Set(['0','5','12','18','28','40',String(fN(i.taxRate||18))])].sort((a,b)=>a-b).map(g=>`<option ${String(fN(i.taxRate||(id?0:18)))===g?'selected':''}>${g}</option>`).join('')}</select></label><label>Rate is<select id="sv-m"><option value="excl">Before GST</option><option value="incl" ${i.priceMode==='incl'?'selected':''}>Including GST</option></select></label></div><label>SAC code<input id="sv-h" inputmode="numeric" maxlength="8" value="${esc(i.hsn||'')}" placeholder="Ask your accountant if you are not sure"></label><button type="button" class="btn bp ac-go" onclick="svcSave()"><i class="ti ti-check"></i> Save</button>${id?`<button type="button" class="btn btn-danger ac-go" onclick="loyClose();deleteRecord('items',${id})"><i class="ti ti-trash"></i> Delete</button>`:''}</div>`,440); if(!id) setTimeout(()=>{ const e=document.getElementById('sv-n'); if(e) e.focus(); },50); }
+async function svcSave(){ const m=document.querySelector('.ac-m'), id=+m.dataset.id||0, name=v('sv-n').trim(); if(m.dataset.busy) return; if(!name){ toast('Enter the service name','error'); return; } if(fN(v('sv-r'))<0){ toast('The rate can\'t be negative','error'); return; } if((await db.items.toArray()).some(i=>i.id!==id&&String(i.name).trim().toLowerCase()===name.toLowerCase())){ toast('An item or service with this name is already there','error'); return; } m.dataset.busy=1;
+  const r={name,sellPrice:r2(v('sv-r')),unit:v('sv-u'),taxRate:v('sv-g'),priceMode:v('sv-m'),hsn:v('sv-h').trim()}; if(id) await db.items.update(id,r); else await db.items.add({sku:'',descr:'',showDesc:false,costPrice:0,mrp:'',tags:[],...r,kind:'fg',svc:true,stock:0,minStock:0}); loyClose(); toast('Service saved'); await loadItemDesc(); render(); }
+{ const e=window.editRecord; window.editRecord=async function(t,id){ if(t==='items'){ const i=await db.items.get(+id); if(i&&i.svc) return svcEdit(+id); } return e.apply(this,arguments); }; }
+/* ── repeat invoices: each time one is due, one press makes a draft to check ── */
+const repEv=n=>n===1?'Every month':n===12?'Every year':`Every ${n} months`;
+function repNext(d,n,day){ const [y,m]=d.split('-').map(Number), t=y*12+m-1+n, Y=Math.floor(t/12), M=t%12, last=new Date(Y,M+1,0).getDate(); return `${Y}-${String(M+1).padStart(2,'0')}-${String(Math.min(day||+d.slice(8),last)).padStart(2,'0')}`; }
+async function repPage(){ const L=(await accRows(null,'rep:')).sort((a,b)=>(a.paused?1:0)-(b.paused?1:0)||String(a.next).localeCompare(String(b.next))), T=today();
+  return `<div class="ac"><p class="ac-n" style="margin-top:0">For monthly fees and contracts. When one is due, press Make draft. The draft opens for you to check, and nothing goes to the customer by itself.</p>${L.length?`<div class="ac-l">${L.map(r=>{ const due=!r.paused&&r.next<=T; return `<div class="ac-r bz-r"><i class="ti ti-repeat ${due?'pg':''}"></i><span><b>${esc(r.custName)}</b><small>${esc((r.rows||[]).map(x=>x.desc).filter(Boolean).join(', ').slice(0,90))}</small><small>${repEv(r.every)} · ${r.paused?'Paused':(due?'<b class="w">Due</b> ':'Next ')+dpDMY(r.next)}</small></span><em>${fmt(r.total)}</em><div class="bz-a">${due?`<button type="button" class="btn btn-sm bp" onclick="repMake('${r.key}')"><i class="ti ti-file-plus"></i> Make draft</button>`:''}<button type="button" class="btn btn-sm" onclick="repEdit('${r.key}')">Edit</button></div></div>`; }).join('')}</div>`:''}<button type="button" class="ac-add" onclick="repEdit()"><i class="ti ti-plus"></i> Add repeat invoice</button></div>`; }
+async function repEdit(key){ const r=key?await db.settings.get(key):null, I=key?[]:(await db.inv.toArray()).filter(i=>i.status!=='Cancelled'&&(i.rows||[]).length).sort((a,b)=>b.id-a.id).slice(0,300); if(!key&&!I.length){ toast('Make the first invoice once. Then choose it here to repeat it.','error'); return; }
+  loyModal(`<div class="ac-m" data-key="${key||''}">${accHead(key?'Edit repeat invoice':'Repeat an invoice')}${key?`<div class="ac-net"><span>${esc(r.custName)}</span><b>${fmt(r.total)}</b></div>`:`<label>Copy from this invoice<select id="rp-i" onchange="repD(this)">${I.map(i=>`<option value="${i.id}" data-d="${esc(i.date)}">${esc(i.invNo)} · ${esc(i.custName||'')} · ${fmt(i.total)}</option>`).join('')}</select></label>`}<div class="ac-2"><label>How often<select id="rp-e" onchange="repD(document.getElementById('rp-i'))">${[1,2,3,6,12].map(n=>`<option value="${n}" ${r&&r.every===n?'selected':''}>${repEv(n)}</option>`).join('')}</select></label><label>Next invoice date<input id="rp-n" type="date" value="${r?r.next:repNext(I[0].date,1)}"></label></div><button type="button" class="btn bp ac-go" onclick="repSave()"><i class="ti ti-check"></i> Save</button>${key?`<div class="ac-2" style="margin-top:8px"><button type="button" class="btn" onclick="repPause('${key}')">${r.paused?'Start again':'Pause'}</button><button type="button" class="btn btn-danger" onclick="repDel('${key}')"><i class="ti ti-trash"></i> Stop and remove</button></div>`:''}</div>`,440); }
+function repD(s){ if(!s) return; const d=s.options[s.selectedIndex].dataset.d; if(d) sv('rp-n',repNext(d,+v('rp-e'))); }
+async function repSave(){ const m=document.querySelector('.ac-m'), key=m.dataset.key, next=v('rp-n'), every=+v('rp-e'); if(m.dataset.busy) return; if(!next){ toast('Choose the next date','error'); return; } m.dataset.busy=1; if(key) await db.settings.update(key,{next,every,day:+next.slice(8)}); else { const i=await db.inv.get(+v('rp-i')), lp=fN(i.loyPts); await db.settings.put({key:'rep:'+accUid(),custId:i.customerId,custName:i.custName,rows:(i.rows||[]).map(r=>{ const o={...r}; delete o.batch; return o; }),sub:i.sub,taxAmt:i.taxAmt,total:r2(fN(i.total)+lp),adj:r2(fN(i.adj)+lp),roundOff:i.roundOff||0,gstMode:detectGstMode(i),terms:i.terms||'',days:i.dueDate&&i.date?Math.max(0,Math.round((new Date(i.dueDate)-new Date(i.date))/864e5)):0,notes:i.pos?'Thanks for your business!':i.notes||'',printDesc:!!i.printDesc,layout:i.layout||null,every,next,day:+next.slice(8),from:i.invNo}); } loyClose(); toast('Saved'); render(); }
+async function repPause(key){ const r=await db.settings.get(key); await db.settings.update(key,{paused:!r.paused}); loyClose(); render(); }
+async function repDel(key){ if(accNoDel()){ toast('Only the admin can remove it. You can pause it.','error'); return; } if(!confirm('Stop repeating this invoice? Invoices already made stay as they are.')) return; await db.settings.delete(key); loyClose(); toast('Removed','info'); render(); }
+let repBusy=false;
+async function repMake(key){ if(repBusy) return; repBusy=true; try{ const r=await db.settings.get(key), c=r&&await db.customers.get(r.custId); if(!r||r.next>today()) return; if(!c){ toast('This customer was deleted','error'); return; } let id,no;
+  await db.transaction('rw',db.inv,db.settings,async()=>{ no=await nextInvNo(); id=await db.inv.add({customerId:c.id,custName:c.name,custData:c,adj:r.adj,roundOff:r.roundOff,loyPts:0,soIds:[],ords:[],soId:null,soRef:'',ordNo:'',ordDate:'',invNo:no,date:r.next,dueDate:addDaysYMD(r.next,r.days||0),terms:r.terms,delNo:'',delDate:'',otherRef:'',autoAdv:false,consignee:'',shipAddr:'',shipSame:true,printDesc:r.printDesc,layout:r.layout,notes:r.notes,rows:r.rows.map(x=>({...x})),sub:r.sub,taxAmt:r.taxAmt,total:r.total,status:'Draft',gstMode:r.gstMode,repKey:key}); await db.settings.update(key,{next:repNext(r.next,r.every,r.day),last:no}); });
+  toast('Draft '+no+' made. Check it, then press Save & Send.'); cur.sec='sales'; await editRecord('inv',id); }catch(e){ toast('Not made: '+e.message,'error'); } finally{ repBusy=false; } }
+{ const st=document.createElement('style'); st.textContent=`.bz{max-width:760px}.bz h3{font-size:16px;margin:0}.bz-t{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.bz-t button{display:flex;align-items:center;gap:12px;text-align:left;border:1.5px solid #e2e8f0;background:#fff;border-radius:11px;padding:10px 12px;font:inherit;color:inherit;cursor:pointer}.bz-t button.on{border-color:#1d9e75;background:#f0fdf9}.bz-t button>i:first-child{font-size:23px;color:#0f6e56;flex:none}.bz-t span{flex:1;min-width:0;overflow-wrap:anywhere}.bz-t b{display:block;font-size:14px}.bz-t small{display:block;font-size:12px;color:#475569;line-height:1.35}.bz-t .k{font-size:21px;color:#94a3b8}.bz-t .on .k{color:#1d9e75}.bz-t em{font-style:normal;font-size:12px;font-weight:700;color:#0f6e56;white-space:nowrap}
+.bz-s{width:38px;height:22px;border-radius:11px;background:#cbd5e1;position:relative;flex:none}.bz-s::after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}.bz-s.on{background:#1d9e75}.bz-s.on::after{left:19px}.bz-n{display:inline-block;background:#b45309;color:#fff;border-radius:9px;font-size:11px;padding:0 6px;margin-left:4px}
+.bz-co{display:flex;align-items:center;gap:8px;width:100%;flex:none;border:0;border-bottom:1px solid var(--border);background:#f0fdf9;color:#0f6e56;font:inherit;font-size:13px;font-weight:600;padding:9px 16px;text-align:left;cursor:pointer}.bz-co span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bz-r{cursor:default;flex-wrap:wrap}.bz-r span{flex:1 1 180px}.bz-r small .w{display:inline;font-size:inherit}.bz-a{display:flex;gap:6px}
+@media(max-width:768px){.bz-t{grid-template-columns:1fr}.bz-a{flex:1 1 100%;padding-left:45px}.bz-a .btn{min-height:36px!important}.bz .ac-b .btn{flex:1}}`; document.head.appendChild(st); }
+accLoad().then(()=>{ try{ cosNote(); renderSidebar(); let to=''; try{ to=sessionStorage.getItem('sb_go')||''; sessionStorage.removeItem('sb_go'); }catch(e){} if(to==='settings') goTo('more','settings'); else if(REP_DUE) toast(REP_DUE+(REP_DUE===1?' repeat invoice is':' repeat invoices are')+' due','info'); }catch(e){ console.warn(e); } });
 </script>
 </body>
 </html>

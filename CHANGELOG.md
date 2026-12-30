@@ -1,5 +1,15 @@
 # What changed in each version
 
+## 2.0 (31-12-2026)
+
+- Petty cash, bank and payment gateway accounts in the menu, each with the name you give and its own book
+- Choose the account on payments, POS bills and expenses. Gateway charges are saved as an expense
+- Business Type & Menus: tick one or more types and hide the menus you don't use
+- Services with a rate per hour, month or project, without stock
+- Repeat Invoices: a draft for you to check when the next one is due
+- My Companies: keep several companies, each with its own data
+- Stronger protection against harmful content in imported files
+
 ## 1.9 (31-12-2026)
 
 - POS bill fits on one phone screen, with 4 items in view
