@@ -1391,8 +1391,8 @@ async function dpRows(){
   const f=dpF, q=f.q.toLowerCase();
   r=r.filter(x=>(!f.from||x.date>=f.from)&&(!f.to||x.date<=f.to)&&(!f.status||x.status===f.status)&&(!f.method||x.method===f.method)&&
     (!q||[x.refNo,x.toName,x.track,x.method,x.src].join(' ').toLowerCase().includes(q)));
-  r.sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.id-a.id);
-  return r;
+  const D=docDesc(r.filter(x=>x.dcId),'refNo'), O=dateDesc(r.filter(x=>!x.dcId)), out=[]; while(D.length||O.length) out.push(!D.length||(O.length&&(O[0].date||'')>(D[0].date||''))?O.shift():D.shift());
+  return out;
 }
 
 async function dpSyncDC(){
@@ -1408,40 +1408,18 @@ async function dpSyncDC(){
 }
 async function renderDispatchPage(){
   await dpSyncDC();
-  if(!dpF.from&&!dpF._init){ dpF.from=dpMonthStart(); dpF.to=today(); dpF._init=1; }
   setTimeout(dpRefresh,0);
-  const all=await db.dispatch.toArray(), invs=(await db.inv.toArray()).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,400);
+  const all=await db.dispatch.toArray();
   const opt=(k,fld)=>[...new Set([...DP_DEF[k],...all.map(x=>x[fld]).filter(Boolean)])];
-  const dl=(id,arr)=>`<datalist id="${id}">${arr.map(x=>`<option value="${esc(dpS(x))}">`).join('')}</datalist>`;
-  const inp='style="padding:7px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;width:100%;box-sizing:border-box"';
   const lab=(t,h)=>`<label style="font-size:11px;color:#64748b;display:block">${t}${h}</label>`;
-  return `<div class="card" style="padding:14px;margin-bottom:12px">
-    <div style="font-weight:600;margin-bottom:8px" id="dpFormTitle">Add dispatch entry</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
-      <div>${lab('Date',`<input id="dp-date" type="date" value="${today()}" ${inp}>`)}</div>
-      <div>${lab('Source Type',`<input id="dp-src" list="dl-src" ${inp}>`)}</div>
-      <div>${lab('Order / INV / DC No.',`<input id="dp-ref" list="dl-inv" oninput="dpPickInv()" ${inp}>`)}</div>
-      <div>${lab('Dispatch / Deliver To',`<input id="dp-to" ${inp}>`)}</div>
-      <div>${lab('Packed By',`<input id="dp-packed" list="dl-packed" ${inp}>`)}</div>
-      <div>${lab('Dispatched By',`<input id="dp-by" list="dl-by" ${inp}>`)}</div>
-      <div>${lab('Dispatch Method',`<input id="dp-method" list="dl-method" ${inp}>`)}</div>
-      <div>${lab('Courier / Tracking No.',`<input id="dp-track" ${inp}>`)}</div>
-      <div>${lab('Delivery Status',`<input id="dp-status" list="dl-status" value="Pending" ${inp}>`)}</div>
-      <div>${lab('Delivered On',`<input id="dp-deliv" type="date" ${inp}>`)}</div>
-    </div>
-    ${dl('dl-src',opt('src','src'))}${dl('dl-packed',opt('packed','packed'))}${dl('dl-by',opt('by','by'))}${dl('dl-method',opt('method','method'))}${dl('dl-status',opt('status','status'))}
-    <datalist id="dl-inv">${invs.map(i=>`<option value="${esc(dpS(i.invNo))}">${esc(dpS(i.custName))}</option>`).join('')}</datalist>
-    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn bp" onclick="dpSave()"><i class="ti ti-device-floppy"></i> Save entry</button>
-      <button class="btn" onclick="dpClear()">Clear</button></div>
-  </div>
-  <div class="card" style="padding:14px">
+  return `<div class="card" style="padding:14px">
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
       <div>${lab('From',`<input type="date" id="dpf-from" value="${dpF.from}" onchange="dpFilt()" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px">`)}</div>
       <div>${lab('To',`<input type="date" id="dpf-to" value="${dpF.to}" onchange="dpFilt()" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px">`)}</div>
       <div>${lab('Status',`<select id="dpf-status" onchange="dpFilt()" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px"><option value="">All</option>${opt('status','status').map(x=>`<option${dpF.status===x?' selected':''}>${esc(dpS(x))}</option>`).join('')}</select>`)}</div>
       <div>${lab('Method',`<select id="dpf-method" onchange="dpFilt()" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px"><option value="">All</option>${opt('method','method').map(x=>`<option${dpF.method===x?' selected':''}>${esc(dpS(x))}</option>`).join('')}</select>`)}</div>
-      <div>${lab('Search',`<input id="dpf-q" value="${esc(dpF.q)}" oninput="dpFilt()" placeholder="INV / name / tracking" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px">`)}</div>
-      <button class="btn" onclick="dpAllDates()">All dates</button>
+      <div>${lab('Search',`<input id="dpf-q" value="${esc(dpF.q)}" oninput="dpFilt()" placeholder="DC no. / name / tracking" style="padding:6px;border:1px solid #cbd5e1;border-radius:6px">`)}</div>
+      <button class="btn" onclick="dpAllDates()" title="Clear the dates and other filters">Show all</button>
       <span style="margin-left:auto"></span>
       <button class="btn bp" onclick="dpExcel()"><i class="ti ti-file-spreadsheet"></i> Export Excel</button>
       <label class="btn" style="cursor:pointer"><i class="ti ti-upload"></i> Import register<input type="file" accept=".xlsx,.xls" style="display:none" onchange="dpImport(this)"></label>
@@ -1451,48 +1429,42 @@ async function renderDispatchPage(){
   </div>`;
 }
 function dpFilt(){ dpF.from=document.getElementById('dpf-from').value; dpF.to=document.getElementById('dpf-to').value; dpF.status=document.getElementById('dpf-status').value; dpF.method=document.getElementById('dpf-method').value; dpF.q=document.getElementById('dpf-q').value; dpRefresh(); }
-function dpAllDates(){ dpF.from='';dpF.to=''; document.getElementById('dpf-from').value='';document.getElementById('dpf-to').value=''; dpRefresh(); }
+function dpAllDates(){ ['from','to','status','method','q'].forEach(k=>{ dpF[k]=''; document.getElementById('dpf-'+k).value=''; }); dpRefresh(); }
 async function dpRefresh(){
   const box=document.getElementById('dpTable'); if(!box) return;
   const r=await dpRows(); LK=await docLinks(); const DCM=Object.fromEntries((await db.dc.toArray()).map(d=>[d.id,d]));
-  document.getElementById('dpCount').textContent=r.length+' entries'+(dpF.from||dpF.to?` (${dpDMY(dpF.from)||'start'} to ${dpDMY(dpF.to)||'today'})`:'')+' — FY '+curFY;
-  const td='style="padding:6px 8px;border-bottom:1px solid #f1f5f9;white-space:nowrap"';
-  box.innerHTML=`<table style="width:100%;border-collapse:collapse;font-size:12.5px;color:#1e293b"><thead><tr style="background:#f1f5f9">${['Date','Source Type','Order/INV/DC No.','Deliver To','Packed By','Dispatched By','Method','Tracking No.','Status','Delivered On',''].map(h=>`<th style="padding:7px 8px;text-align:left;white-space:nowrap">${h}</th>`).join('')}</tr></thead><tbody>`+
-  r.map(x=>`<tr><td ${td}>${dpDMY(x.date)}</td><td ${td}>${esc(dpS(x.src))}</td><td ${td}><b>${esc(dpS(x.refNo))}</b>${x.dcId?' <span style="font-size:10px;background:#dbeafe;color:#1e40af;padding:1px 5px;border-radius:8px">DC</span>':''}${x.dcId&&LK.dcInv[x.dcId]?'<br>'+lkChip('🧾 '+esc(LK.dcInv[x.dcId].invNo||'INV'),'#f0fdf4'):''}${x.dcId&&DCM[x.dcId]&&DCM[x.dcId].stockOut?(LK.dcInv[x.dcId]?'':'<br>')+lkChip('stock out at DC','#fef3c7'):''}</td><td ${td}>${esc(dpS(x.toName))}</td><td ${td}>${esc(dpS(x.packed))}</td><td ${td}>${esc(dpS(x.by))}</td><td ${td}>${esc(dpS(x.method))}</td><td ${td}>${esc(dpS(x.track))}</td>
-   <td ${td}><select onchange="dpStatus(${x.id},this.value)" style="padding:3px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;background:${x.status==='Delivered'?'#dcfce7':x.status==='In Transit'?'#fef3c7':'#fff'}">${[...new Set([...DP_DEF.status,x.status])].filter(Boolean).map(o=>`<option${o===x.status?' selected':''}>${esc(dpS(o))}</option>`).join('')}</select></td>
-   <td ${td}>${dpDMY(x.deliv)}</td><td ${td}><button class="btn btn-sm" onclick="dpEditRow(${x.id})" title="Edit register entry"><i class="ti ti-edit"></i></button> ${x.dcId&&!LK.dcInv[x.dcId]&&DCM[x.dcId]&&DCM[x.dcId].status!=='Cancelled'&&DC_STOCK_TYPES.includes(DCM[x.dcId].dcType||'Sale Challan')?`<button class="btn btn-sm bp" onclick="convertDCtoInv(${x.dcId})" title="Create the invoice for this delivery (stock is not taken again)"><i class="ti ti-receipt"></i> Make Invoice</button> `:''}${x.dcId?`<button class="btn btn-sm" onclick="editRecord('dc',${x.dcId})" title="Open / edit Delivery Challan"><i class="ti ti-file-text"></i></button> <button class="btn btn-sm" onclick="printDoc('dc',${x.dcId})" title="Print Delivery Challan"><i class="ti ti-printer"></i></button> <button class="btn btn-sm" onclick="deleteRecord('dc',${x.dcId})" title="Delete challan"><i class="ti ti-trash"></i></button>`:`<button class="btn btn-sm" onclick="dpDel(${x.id})" title="Delete"><i class="ti ti-trash"></i></button>`}</td></tr>`).join('')+
-  `</tbody></table>`+(r.length?'':'<div style="padding:16px;color:#64748b">No entries for this filter.</div>');
+  document.getElementById('dpCount').textContent=r.length+(r.length===1?' entry':' entries')+(dpF.from||dpF.to?` (${dpDMY(dpF.from)||'start'} to ${dpDMY(dpF.to)||'today'})`:'')+' — FY '+curFY;
+  const cell=(...a)=>a.filter(x=>String(x||'').trim()).map(x=>esc(dpS(x))).join('<br>')||'—';
+  box.innerHTML=`<table class="dp-t"><thead><tr>${['Date','DC No.','Deliver To','Packed / Dispatched by','Method / Tracking','Status','Delivered On',''].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>`+
+  r.map(x=>{ const d=x.dcId&&DCM[x.dcId], iv=x.dcId&&LK.dcInv[x.dcId]; return `<tr><td class="nw">${dpDMY(x.date)}</td><td><b class="nw">${esc(dpS(x.refNo))}</b>${x.dcId?'':`<div class="s">${esc(dpS(x.src||'Other entry'))}</div>`}${iv?'<div>'+lkChip('🧾 '+esc(iv.invNo||'INV'),'#f0fdf4')+'</div>':''}${d&&d.stockOut?'<div>'+lkChip('stock out at DC','#fef3c7')+'</div>':''}</td><td>${esc(dpS(x.toName))}${d&&d.dcType&&d.dcType!=='Sale Challan'?`<div class="s">${esc(d.dcType)}</div>`:''}</td><td>${cell(x.packed,x.by)}</td><td>${cell(x.method,x.track)}</td>
+   <td><select aria-label="Delivery status" onchange="dpStatus(${x.id},this.value)" style="background:${x.status==='Delivered'?'#dcfce7':x.status==='In Transit'?'#fef3c7':'#fff'}">${[...new Set([...DP_DEF.status,x.status])].filter(Boolean).map(o=>`<option${o===x.status?' selected':''}>${esc(dpS(o))}</option>`).join('')}</select></td>
+   <td class="nw">${dpDMY(x.deliv)||'—'}</td><td class="dp-a"><div>${d?`<button class="btn btn-sm btn-outline" onclick="editRecord('dc',${x.dcId})" title="Edit this Delivery Challan: items, customer, date"><i class="ti ti-edit"></i> Edit DC</button> `:''}<button class="btn btn-sm" onclick="dpDetail(${x.id})" title="Packed by, dispatched by, courier, tracking and delivery"><i class="ti ti-truck-delivery"></i> Dispatch</button> ${d&&!iv&&d.status!=='Cancelled'&&DC_STOCK_TYPES.includes(d.dcType||'Sale Challan')?`<button class="btn btn-sm bp" onclick="convertDCtoInv(${x.dcId})" title="Create the invoice for this delivery (stock is not taken again)"><i class="ti ti-receipt"></i> Make Invoice</button> `:''}${x.dcId?`<button class="btn btn-sm" onclick="printDoc('dc',${x.dcId})" title="Print Delivery Challan" aria-label="Print"><i class="ti ti-printer"></i></button> <button class="btn btn-sm" onclick="deleteRecord('dc',${x.dcId})" title="Delete challan" aria-label="Delete"><i class="ti ti-trash"></i></button>`:`<button class="btn btn-sm" onclick="dpDel(${x.id})" title="Delete" aria-label="Delete"><i class="ti ti-trash"></i></button>`}</div></td></tr>`; }).join('')+
+  `</tbody></table>`+(r.length?'':`<div style="padding:16px;color:#64748b">${DCM&&Object.keys(DCM).length?'No entries for this filter. Press <b>Show all</b>.':'No delivery challans yet. Press <b>New</b> to make one.'}</div>`);
 }
-async function dpPickInv(){
-  const n=document.getElementById('dp-ref').value.trim(); if(!n) return;
-  const inv=await db.inv.where('invNo').equals(n).first(); if(!inv) return;
-  const to=document.getElementById('dp-to'); if(!to.value) to.value=inv.custName||'';
-  const src=document.getElementById('dp-src'); if(!src.value) src.value='Invoice';
-}
-const dpV=id=>document.getElementById(id).value.trim();
-async function dpSave(){
-  const rec={date:dpV('dp-date'),src:dpV('dp-src'),refNo:dpV('dp-ref'),toName:dpV('dp-to'),packed:dpV('dp-packed'),by:dpV('dp-by'),method:dpV('dp-method'),track:dpV('dp-track'),status:dpV('dp-status')||'Pending',deliv:dpV('dp-deliv')};
-  if(!rec.date||!rec.refNo){ toast('Date and Order/INV/DC No. are required','error'); return; }
-  if(rec.status==='Delivered'&&!rec.deliv) rec.deliv=today();
-  if(dpEdit){ await db.dispatch.update(dpEdit,rec); } else await db.dispatch.add(rec);
-  toast(dpEdit?'Entry updated':'Entry added'); dpClear(true); dpRefresh();
-}
-function dpClear(keep){
-  dpEdit=null; document.getElementById('dpFormTitle').textContent='Add dispatch entry';
-  ['dp-src','dp-ref','dp-to','dp-track','dp-deliv'].forEach(i=>document.getElementById(i).value='');
-  document.getElementById('dp-status').value='Pending'; document.getElementById('dp-date').value=today();
-}
-async function dpEditRow(id){
-  const x=await db.dispatch.get(id); if(!x) return; dpEdit=id;
-  const m={date:'date','dp-src':'src'}; 
-  document.getElementById('dp-date').value=x.date||''; document.getElementById('dp-src').value=x.src||''; document.getElementById('dp-ref').value=x.refNo||'';
-  document.getElementById('dp-to').value=x.toName||''; document.getElementById('dp-packed').value=x.packed||''; document.getElementById('dp-by').value=x.by||'';
-  document.getElementById('dp-method').value=x.method||''; document.getElementById('dp-track').value=x.track||''; document.getElementById('dp-status').value=x.status||'';
-  document.getElementById('dp-deliv').value=x.deliv||''; document.getElementById('dpFormTitle').textContent='Edit entry — '+(x.refNo||'');
-  window.scrollTo(0,0); const c=document.getElementById('cnt'); if(c) c.scrollTop=0;
-}
+/* dispatch details of one DC: used by the pop-up in the list and by the DC form */
+const DP_DC={'Not Shipped':'Pending','Shipped':'In Transit','In Transit':'In Transit','Delivered':'Delivered','Return':'Returned'}, DC_DP={'Pending':'Not Shipped','In Transit':'In Transit','Delivered':'Delivered','Returned':'Return'};
+async function dpFields(x,st){ const all=await db.dispatch.toArray(), opt=k=>[...new Set([...DP_DEF[k],...all.map(r=>r[k]).filter(Boolean)])];
+  const f=(id,l,val,k)=>`<div class="fg"><label>${l}</label><input id="${id}" value="${esc(dpS(val))}" ${k?`list="dl-${k}"`:''} autocomplete="off">${k?`<datalist id="dl-${k}">${opt(k).map(o=>`<option value="${esc(dpS(o))}">`).join('')}</datalist>`:''}</div>`;
+  return `<div class="fr">${f('dp-packed','Packed By',x.packed,'packed')}${f('dp-by','Dispatched By',x.by,'by')}</div>
+    <div class="fr">${f('dp-method','Dispatch Method',x.method,'method')}${f('dp-track','Courier / Tracking No.',x.track)}</div>
+    <div class="fr">${st?`<div class="fg"><label>Delivery Status</label><select id="dp-status">${[...new Set([...DP_DEF.status,x.status])].filter(Boolean).map(o=>`<option${o===(x.status||'Pending')?' selected':''}>${esc(dpS(o))}</option>`).join('')}</select></div>`:''}<div class="fg"><label>Delivered On</label><input id="dp-deliv" type="date" value="${esc(x.deliv||'')}"></div>${st?'':'<div class="fg"></div>'}</div>`; }
+const dpV=id=>String((document.getElementById(id)||{}).value||'').trim();
+const dpRead=()=>({packed:dpV('dp-packed'),by:dpV('dp-by'),method:dpV('dp-method'),track:dpV('dp-track'),deliv:dpV('dp-deliv')});
+async function dpDetail(id){ const x=await db.dispatch.get(id); if(!x) return; const own=!x.dcId;
+  loyModal(`<div id="dp-box"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:12px"><b style="font-size:16px"><i class="ti ti-truck-delivery"></i> Dispatch details — ${esc(dpS(x.refNo))}</b><button class="btn btn-sm" onclick="loyClose()" aria-label="Close">✕</button></div>
+    ${own?`<div class="fr"><div class="fg"><label>Date</label><input id="dp-date" type="date" value="${esc(x.date||'')}"></div><div class="fg"><label>Order / INV / DC No.</label><input id="dp-ref" value="${esc(dpS(x.refNo))}"></div></div><div class="fr"><div class="fg"><label>Source Type</label><input id="dp-src" value="${esc(dpS(x.src))}"></div><div class="fg"><label>Dispatch / Deliver To</label><input id="dp-to" value="${esc(dpS(x.toName))}"></div></div>`:`<div style="font-size:13px;color:#475569;margin:-6px 0 10px">${dpDMY(x.date)} · ${esc(dpS(x.toName))}</div>`}
+    ${await dpFields(x,true)}<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" onclick="loyClose()">Cancel</button><button class="btn bp" onclick="dpSave(${id})"><i class="ti ti-check"></i> Save</button></div></div>`,560); }
+async function dpSave(id){ const x=await db.dispatch.get(id); if(!x) return; const rec={...dpRead(),status:dpV('dp-status')||'Pending'};
+  if(!x.dcId){ Object.assign(rec,{date:dpV('dp-date'),refNo:dpV('dp-ref'),src:dpV('dp-src'),toName:dpV('dp-to')}); if(!rec.date||!rec.refNo){ toast('Date and Order/INV/DC No. are required','error'); return; } }
+  if(rec.status==='Delivered'&&!rec.deliv) rec.deliv=today(); await db.dispatch.update(id,rec); if(rec.status!==x.status) await dpToDC(x.dcId,rec.status); loyClose(); toast('Dispatch details saved'); dpRefresh(); }
+/* the DC carries the same delivery status, so the list and the DC form never disagree */
+async function dpToDC(dcId,st){ const d=dcId&&await db.dc.get(dcId), n=DC_DP[st]; if(d&&n&&d.status!=='Cancelled'&&DP_DC[d.status||'Not Shipped']!==st){ await db.dc.update(dcId,{status:n}); await dcStockSync(dcId); } }
+async function dpFromForm(dcId,was,now){ if(!document.getElementById('dp-packed')) return; const f=dpRead(); await dpSyncDC(); const x=(await db.dispatch.toArray()).find(r=>r.dcId===dcId); if(!x) return;
+  const st=DP_DC[now]; if(st&&(was!==now||!x.status)) f.status=st; if((f.status||x.status)==='Delivered'&&!f.deliv) f.deliv=today(); await db.dispatch.update(x.id,f); }
+{ const st=document.createElement('style'); st.textContent=`.dp-t{width:100%;border-collapse:collapse;font-size:13px;color:#1e293b}.dp-t th{padding:8px;text-align:left;background:#f1f5f9;white-space:nowrap}.dp-t b.nw{white-space:nowrap}.dp-t td{padding:8px;border-bottom:1px solid #f1f5f9;vertical-align:middle}.dp-t .nw{white-space:nowrap}.dp-t .s{font-size:11px;color:#64748b}.dp-t select{padding:5px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;min-width:98px;width:auto}.dp-a>div{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.dp-a .btn{white-space:nowrap}
+.ps-dt{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:8px 16px;margin:4px 0 10px}.ps-dt label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:400;margin:0}.ps-dt select{width:auto;font-size:12.5px;padding:5px 6px}.ps-pay{display:flex;gap:8px 20px;flex-wrap:wrap;margin:4px 0 10px}.ps-pay label{display:flex;gap:7px;align-items:center;font-size:13px;font-weight:400;margin:0;cursor:pointer}.ps-pay input{width:auto}`; document.head.appendChild(st); }
 async function dpDel(id){ if(!confirm('Delete this dispatch entry?')) return; await db.dispatch.delete(id); dpRefresh(); }
-async function dpStatus(id,st){ const u={status:st}; if(st==='Delivered'){ const x=await db.dispatch.get(id); if(!x.deliv) u.deliv=today(); } await db.dispatch.update(id,u); dpRefresh(); }
+async function dpStatus(id,st){ const u={status:st}; if(st==='Delivered'){ const x=await db.dispatch.get(id); if(!x.deliv) u.deliv=today(); } await db.dispatch.update(id,u); { const x=await db.dispatch.get(id); if(x) await dpToDC(x.dcId,st); } dpRefresh(); }
 async function dpExcel(){
   const r=(await dpRows()).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||a.id-b.id);
   const head=['Date','Source Type','Order/INV/DC No.','Dispatch / Deliver To','Packed By','Dispatched By','Dispatch Method','Courier / Tracking No.','Delivery Status','Delivered On'];
@@ -5117,7 +5089,7 @@ async function duplicateItem(id) {
    PURCHASE ORDERS
 ══════════════════════════════════════════════════════ */
 async function listPO() {
-  const all = await db.po.toArray();
+  const all = docDesc(await db.po.toArray(),'poNo');
   if(!all.length) return emptyState('clipboard-list','No purchase orders yet.');
   const statusOpts = PO_STATUSES.map(s=>`<option value="${s}">${s}</option>`).join('');
   const rows = all.map(r => `<tr>
@@ -5208,7 +5180,7 @@ async function createGRNFromPO(poId) {
    BILLS
 ══════════════════════════════════════════════════════ */
 async function listBills() {
-  const all = await db.bills.toArray();
+  const all = dateDesc(await db.bills.toArray());
   if(!all.length) return emptyState('file-invoice','No bills yet.');
   const rows = await Promise.all(all.map(async b => {
     const paid = await getBillPaidAmount(b.id);
@@ -5323,7 +5295,7 @@ async function createPayMFromBill(billId) {
    GRN — Goods Received Note
 ══════════════════════════════════════════════════════ */
 async function listGRN() {
-  const all = await db.grn.toArray();
+  const all = docDesc(await db.grn.toArray(),'grnNo');
   if(!all.length) return emptyState('package-import','No GRN entries yet.');
   const rows = all.map(r => `<tr>
     <td style="width:32px;text-align:center"><input type="checkbox" class="grn-chk" data-id="${r.id}" style="width:15px;height:15px;cursor:pointer"></td>
@@ -5449,7 +5421,7 @@ async function purDocHtml(kind, r){
       <div>${docLogo(58)}<div style="font-size:16.5px;font-weight:800;color:#1d9e75;line-height:1.25">${esc(co.name)}</div>
         <div style="font-size:11px;color:#64748b;line-height:1.7;margin-top:5px">${esc(co.addr)}<br>${esc(co.city)}, ${esc(co.state)} — ${esc(co.pin)}<br>Ph: ${esc(co.phone)}${co.email?' | '+esc(co.email):''}<br>GSTIN: ${esc(co.gstin)}${coExtraHtml()}</div></div>
       <div style="text-align:right"><div style="font-size:16.5px;font-weight:900;letter-spacing:1px;color:#1e293b">${docTitle}</div>
-        <div style="font-size:11px;color:#64748b;line-height:2;margin-top:8px">${isPO?'PO No.':'GRN No.'}: <strong>${esc(docNo||'')}</strong><br>${isPO?'PO Date':'GRN Date'}: <strong>${esc(r.date||'')}</strong>${isPO?'':'<br>Status: <strong>'+esc(r.status||'Received')+'</strong>'}</div></div>
+        <div style="font-size:11px;color:#64748b;line-height:2;margin-top:8px">${isPO?'PO No.':'GRN No.'}: <strong>${esc(docNo||'')}</strong><br>${isPO?'PO Date':'GRN Date'}: <strong>${esc(r.date||'')}${prnT(r,kind)}</strong>${isPO?'':'<br>Status: <strong>'+esc(r.status||'Received')+'</strong>'}</div></div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px">${venBox}${shipBox}</div>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px;margin-bottom:14px;background:#f8fafc;padding:10px 14px;border-radius:6px;border:1px solid #e2e8f0">${meta}</div>
@@ -5500,7 +5472,7 @@ async function printPO(id){ return printPurDocs('po',[id]); }
    PAYMENTS MADE
 ══════════════════════════════════════════════════════ */
 async function listPayM() {
-  const all = await db.payM.toArray();
+  const all = dateDesc(await db.payM.toArray());
   if(!all.length) return emptyState('credit-card','No payments made yet.');
   const rows = all.map(r => `<tr>
     <td><strong>${esc(r.refNo)}</strong>${r.bankVerified?' <span title="Matched with bank statement" style="color:#15803d;font-size:11px;font-weight:700">✔ Bank</span>':''}</td><td>${esc(r.vendorName||'—')}</td>
@@ -5589,7 +5561,7 @@ async function savePayM(id) {
    QUOTATIONS
 ══════════════════════════════════════════════════════ */
 async function listQT() {
-  const all = await db.qt.toArray();
+  const all = docDesc(await db.qt.toArray(),'qtNo');
   if(!all.length) return emptyState('file-text','No quotations yet.');
   const rows = all.map(r => `<tr>
     <td style="width:32px;text-align:center"><input type="checkbox" class="qt-chk" data-id="${r.id}" style="width:15px;height:15px;cursor:pointer"></td>
@@ -5703,14 +5675,14 @@ async function convertSOsTo(kind,ids){ ids=(ids||[]).map(Number); const sos=(awa
   sos.sort((a,b)=>String(a.soNo).localeCompare(String(b.soNo),undefined,{numeric:true}));
   formRows=[]; sos.forEach(so=>(so.rows||[]).forEach(r=>formRows.push({...r}))); gstMode=detectGstMode(sos[0]);
   cur={sec:'sales',page:kind,mode:'form',id:null}; cur.prefill={custId:sos[0].customerId,soId:sos[0].id,soIds:sos.map(x=>x.id),pd:sos.some(x=>x.printDesc)}; render(); }
-function bulkSOMake(kind){ const ids=[...document.querySelectorAll('.so-chk:checked')].map(c=>+c.dataset.id); if(!ids.length){ toast('Tick the sales orders first','warn'); return; } convertSOsTo(kind,ids); }
+function bulkSOMake(kind){ const ids=[...document.querySelectorAll('.so-chk:checked')].map(c=>+c.dataset.id).sort((a,b)=>a-b); if(!ids.length){ toast('Tick the sales orders first','warn'); return; } convertSOsTo(kind,ids); }
 async function docLinks(){ const inv=await db.inv.toArray(), dc=await db.dc.toArray(), L={soDC:{},soInv:{},invDC:{},dcInv:{},inv:Object.fromEntries(inv.map(i=>[i.id,i]))};
   dc.forEach(d=>{ soIdsOf(d).forEach(sid=>(L.soDC[sid]=L.soDC[sid]||[]).push(d)); if(d.invoiceId&&L.inv[d.invoiceId]){ (L.invDC[d.invoiceId]=L.invDC[d.invoiceId]||[]).push(d); L.dcInv[d.id]=L.inv[d.invoiceId]; } });
   inv.forEach(i=>{ soIdsOf(i).forEach(sid=>(L.soInv[sid]=L.soInv[sid]||[]).push(i)); if(i.dcId&&!L.dcInv[i.dcId]) L.dcInv[i.dcId]=i; }); return L; }
 let LK={soDC:{},soInv:{},invDC:{},dcInv:{},inv:{}};
 const lkChip=(t,c)=>`<span style="display:inline-block;font-size:10.5px;font-weight:600;border-radius:6px;padding:1px 6px;margin:2px 3px 0 0;background:${c||'#eef2ff'};color:#334155">${t}</span>`;
 async function listSO() {
-  const all = await db.so.toArray(); LK=await docLinks();
+  const all = docDesc(await db.so.toArray(),'soNo'); LK=await docLinks();
   if(!all.length) return emptyState('truck','No sales orders yet.');
   const rows = all.map(r => `<tr>
     <td style="width:32px;text-align:center"><input type="checkbox" class="so-chk" data-id="${r.id}" style="width:15px;height:15px;cursor:pointer"></td>
@@ -6080,14 +6052,14 @@ async function quickPOStatus(id, val) {
 }
 
 async function bulkPOStatus(newStatus) {
-  const checked = [...document.querySelectorAll('.po-chk:checked')].map(el=>parseInt(el.dataset.id));
+  const checked = [...document.querySelectorAll('.po-chk:checked')].map(el=>parseInt(el.dataset.id)).sort((a,b)=>a-b);
   if(!checked.length) { toast('Select at least one PO','error'); return; }
   await Promise.all(checked.map(id => db.po.update(id, {status: newStatus})));
   toast(checked.length+' PO(s) updated to: '+newStatus); goTo('po');
 }
 
 async function bulkDeletePO() {
-  const checked = [...document.querySelectorAll('.po-chk:checked')].map(el=>parseInt(el.dataset.id));
+  const checked = [...document.querySelectorAll('.po-chk:checked')].map(el=>parseInt(el.dataset.id)).sort((a,b)=>a-b);
   if(!checked.length) { toast('Select at least one PO','error'); return; }
   if(!confirm('Delete '+checked.length+' PO(s)? This cannot be undone.')) return;
   await Promise.all(checked.map(id => db.po.delete(id)));
@@ -6095,7 +6067,7 @@ async function bulkDeletePO() {
 }
 
 async function bulkPrintPO() {
-  const checked = [...document.querySelectorAll('.po-chk:checked')].map(el=>parseInt(el.dataset.id));
+  const checked = [...document.querySelectorAll('.po-chk:checked')].map(el=>parseInt(el.dataset.id)).sort((a,b)=>a-b);
   if(!checked.length) { toast('Select at least one PO','error'); return; }
   return printPurDocs('po',checked);
 }
@@ -6282,7 +6254,7 @@ async function bulkDeleteGRN() {
 }
 
 async function listDC() {
-  const all = await db.dc.toArray(); LK=await docLinks(); const soMap=Object.fromEntries((await db.so.toArray()).map(x=>[x.id,x.soNo]));
+  const all = docDesc(await db.dc.toArray(),'dcNo'); LK=await docLinks(); const soMap=Object.fromEntries((await db.so.toArray()).map(x=>[x.id,x.soNo]));
   if(!all.length) return emptyState('truck-delivery','No delivery challans yet.');
   const statusOpts = DC_STATUSES.map(s=>`<option value="${s}">${s}</option>`).join('');
   const rows = all.map(r => `<tr>
@@ -6354,6 +6326,8 @@ async function formDC(id) {
     </select></div>
     <div class="fg"></div></div>
     <div id="cust-addr-preview"></div>
+    <div class="section-hdr"><i class="ti ti-truck-delivery"></i>Dispatch details <span style="font-weight:400;font-size:11.5px;color:var(--t3);text-transform:none;letter-spacing:0">(optional, can be added later)</span></div>
+    ${await dpFields((id&&(await db.dispatch.toArray()).find(x=>x.dcId===id))||{},false)}
     <div class="section-hdr"><i class="ti ti-list"></i>Items</div>
     <table class="itbl"><thead><tr><th style="width:155px">Item</th><th>Description</th><th>Qty</th><th>Rate (₹)</th><th>Disc %</th><th>Tax</th><th class="text-right">Amount</th><th></th></tr></thead>
     <tbody id="itbody" data-linked="true">${iHtml}</tbody></table>
@@ -6381,8 +6355,8 @@ async function saveDC(id) {
     dcType:v('dc-type'), vehicle:v('dc-vehicle'), lr:v('dc-lr'),
     printDesc:!!(document.getElementById('dc-printdesc')||{}).checked, notes:v('dc-notes'), rows:[...formRows], sub, taxAmt:tax, total, status:v('dc-status')||'Not Shipped', gstMode };
   rec.soId=rec.soIds[0]||null; rec.soRef=(await soNosOf(rec)).join(', '); rec.ordNo=rec.ords.map(o=>o.no).filter(Boolean).join(', '); rec.ordDate=(rec.ords[0]||{}).date||'';
-  let dcId=id; if(id) await db.dc.update(id, rec); else { rec.stockOut=false; rec.stockRows=[]; dcId=await db.dc.add(rec); }
-  await dcStockSync(dcId);
+  let dcId=id; const wasSt=id?((await db.dc.get(id))||{}).status||'Not Shipped':null; if(id) await db.dc.update(id, rec); else { rec.stockOut=false; rec.stockRows=[]; dcId=await db.dc.add(rec); }
+  await dcStockSync(dcId); await dpFromForm(dcId,wasSt,rec.status);
   for(const sid of rec.soIds){ const so=await db.so.get(sid); if(so&&['Confirmed','Processing'].includes(so.status||'Confirmed')) await db.so.update(so.id,{status:rec.status==='Delivered'?'Delivered':'Shipped'}); }
   const d=await db.dc.get(dcId); toast('Delivery Challan saved'+(d&&d.stockOut?' — stock taken out':'')); cur.prefill=null; backToList();
 }
@@ -6854,7 +6828,7 @@ async function attView(table,id,title){
    INVENTORY ADJUSTMENTS
 ══════════════════════════════════════════════════════ */
 async function listAdj() {
-  const all = (await db.adj.toArray()).filter(r=>r.adjType!=='Conversion');   // batches are managed under Processing / Packing
+  const all = dateDesc((await db.adj.toArray()).filter(r=>r.adjType!=='Conversion'));   // batches are managed under Processing / Packing
   if(!all.length) return emptyState('adjustments-horizontal','No adjustments yet.');
   const rows = all.map(r => `<tr>
     <td>${esc(r.date)}</td><td>${esc(r.itemName||'—')}</td>
@@ -6954,7 +6928,7 @@ async function listStock() {
    EXPENSES
 ══════════════════════════════════════════════════════ */
 async function listExp() {
-  const all = await db.exp.toArray();
+  const all = dateDesc(await db.exp.toArray());
   if(!all.length) return emptyState('coin','No expenses yet.');
   const total = all.reduce((s,e)=>s+fN(e.amount),0);
   const rows = all.map(r => `<tr>
@@ -7492,7 +7466,18 @@ function paperWinInit(win){
 }
 
 /* ═ All printed / PDF / shared documents show dates as DD-MM-YYYY (text only — attribute values untouched) ═ */
-function dmyText(h){ if(h==null) return h; h=String(h); const re=/\b(\d{4})-(\d{2})-(\d{2})(?![\d:T])\b/g;
+const PRN_DF={'DD-MM-YYYY':0,'DD/MM/YYYY':0,'DD/MM/YY':0,'DD-MM-YY':0,'DD.MM.YYYY':0,'DD MMM YYYY':0,'YYYY/MM/DD':0,'YYYY/DD/MM':0,'MM/DD/YYYY':0}, PRN_MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const PRN_DOC={rcp:'POS receipt (58 / 80 mm)',inv:'Invoice',so:'Sales Order',qt:'Quotation',dc:'Delivery Challan',po:'Purchase Order',grn:'GRN'}, PRN_PAY={inv:'Invoice',so:'Sales Order',dc:'Delivery Challan'};
+function prnDate(y,m,d,f){ return (f||PS.df||'DD-MM-YYYY').replace(/YYYY|YY|MMM|MM|DD/g,k=>k==='YYYY'?y:k==='YY'?y.slice(2):k==='MMM'?PRN_MN[+m-1]:k==='MM'?m:d); }
+const prnD=s=>{ const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||''); return m?prnDate(m[1],m[2],m[3]):String(s||''); };
+function prnClock(t,f){ const m=/^(\d{1,2}):(\d{2})/.exec(t||''); if(!m) return ''; if((f||PS.tf)!=='12') return m[1].padStart(2,'0')+':'+m[2]; const h=+m[1]; return String(h%12||12).padStart(2,'0')+':'+m[2]+(h<12?' AM':' PM'); }
+/* time after the date, when this document is set to print it and its time is known */
+function prnT(r,k){ if(!r||!(PS.tm||{})[k]) return ''; const t=prnClock(r.posTime||(r.tmD===r.date?r.tm:'')); return t?' '+t:''; }
+/* documents remember the time they were made (only when dated today) */
+['inv','so','qt','dc','po','grn'].forEach(t=>db[t].hook('creating',function(pk,o){ if(syApplying||o.tm||o.posTime||o.imported||o.date!==today()) return; o.tm=new Date().toTimeString().slice(0,5); o.tmD=o.date; }));
+function dmyText(h){ h=dmyIso(h); if(h==null||!PS.df||PS.df==='DD-MM-YYYY') return h; const re=/(^|[^\w\-\/.])(0[1-9]|[12]\d|3[01])-(0[1-9]|1[0-2])-(\d{4})(?![\w\-\/])/g;
+  return h.replace(/(^|>)([^<]*)(?=<|$)/g,(m,a,t)=>a+t.replace(re,(x,b,d,mo,y)=>b+prnDate(y,mo,d))); }
+function dmyIso(h){ if(h==null) return h; h=String(h); const re=/\b(\d{4})-(\d{2})-(\d{2})(?![\d:T])\b/g;
   return h.replace(/(^|>)([^<]*)(?=<|$)/g,(m,a,t)=>a+t.replace(re,'$3-$2-$1')); }
 (function(){ let ph=null; try{ Object.defineProperty(window,'_paperHtml',{configurable:true,get(){ return ph; },set(v){ ph=(v==null?v:dmyText(v)); }}); }catch(e){} })();
 function dmyWrite(w,html){ html=dmyText(html).replace(/font-family:\s*(?!SBRupee)/g,'font-family:SBRupee,'); try{ html=html.replace(/<head>/i,'<head><style>'+rupeeFontCss()+'body{font-family:SBRupee,sans-serif}</style>'); }catch(e){} w.document.write(html); }
@@ -7783,6 +7768,13 @@ function payBlockHtml(){
       ${/^https?:\/\//i.test(co.payLink||'')?`<div><span style="color:#64748b;display:inline-block;min-width:70px">Pay online</span> <a href="${esc(co.payLink)}" rel="noopener noreferrer" style="color:#1d4ed8;word-break:break-all">${esc(co.payLink)}</a></div>`:''}</div>
     ${co.qr?`<div style="text-align:center"><img src="${esc(safeImg(co.qr))}" style="width:96px;height:96px;object-fit:contain"><div style="font-size:9px;color:#64748b;margin-top:2px">Scan to pay (GPay / any UPI app)</div></div>`:''}</div>`;
 }
+/* payments of a document as lines below the Grand Total: type, date and amount, then what is left */
+async function prnPays(type,rec){ if(!(PS.pay||{})[type]) return ''; let doc=rec, L=[]; const all=async f=>(await db.payR.toArray()).filter(f);
+  if(type==='so') L=await all(p=>p.soId===rec.id&&!p.invoiceId); else { if(type==='dc') doc=(rec.invoiceId&&await db.inv.get(rec.invoiceId))||(await db.inv.toArray()).find(i=>i.dcId===rec.id); if(!doc||!doc.id) return ''; L=await db.payR.where('invoiceId').equals(doc.id).toArray(); }
+  const M=new Map(); let got=0; const add=(l,d,a)=>{ a=fN(a); if(!a) return; got+=a; const k=l+'|'+d; M.set(k,{l,d,a:(M.get(k)||{a:0}).a+a}); };
+  L.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||a.id-b.id).forEach(p=>{ add((type==='so'?'Advance by ':'Paid by ')+(p.mode||'Cash'),p.date||'',p.amount); add('Advance adjusted',p.date||'',p.advAdj); add('TDS deducted',p.date||'',p.tdsAmt); add('Discount / adjustment',p.date||'',p.adjAmt); });
+  if(!M.size) return ''; const row=(a,b,s)=>`<div style="display:flex;gap:16px;justify-content:space-between;${s||''}"><span>${a}</span><span style="min-width:105px;text-align:right">${b}</span></div>`, left=r2(fN(doc.total)-got);
+  return `<div class="prn-pay" style="margin-top:6px;min-width:290px;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:12px;line-height:1.6;box-sizing:border-box;page-break-inside:avoid;break-inside:avoid"><div style="font-weight:700;font-size:10.5px;letter-spacing:.04em">${type==='so'?'ADVANCE RECEIVED':'PAYMENT RECEIVED'}${type==='dc'?' — INVOICE '+esc(doc.invNo||''):''}</div>${[...M.values()].map(x=>row(esc(x.l)+(x.d?' <span style="font-size:10.5px">('+x.d+')</span>':''),fmt(x.a))).join('')}${row(left>0.5?'Balance payable':left<-0.5?'Paid extra':'Fully paid',fmt(Math.abs(left)<=0.5?got:Math.abs(left)),'font-weight:800;border-top:1px solid #9ca3af;margin-top:3px;padding-top:3px')}</div>`; }
 async function printDoc(type, id) {
   await psOpen();
   let _rl=null; const layR=k=>(_rl&&typeof _rl[k]==='boolean')?_rl[k]:lay(k);
@@ -7864,9 +7856,9 @@ async function printDoc(type, id) {
     if(showTotals){
       const adj=r2(rec.adj||0), sub=r2(rec.sub||rec.subtotal||0), tx=r2(rec.taxAmt||rec.tax||0), tot=r2(rec.total||0);
       const row=(a,b,st)=>`<div style="display:flex;gap:16px;${st||'color:#64748b'}"><span>${a}</span><span style="min-width:105px;text-align:right">${b}</span></div>`;
-      const _advSum=type==='inv'&&rec.id?(await db.payR.where('invoiceId').equals(rec.id).toArray()).reduce((t,p)=>t+fN(p.advAdj),0):type==='so'&&rec.pos?await getSOPaidAmount(rec.id):0;
+      const _pay=await prnPays(type,rec), _advSum=_pay?0:type==='inv'&&rec.id?(await db.payR.where('invoiceId').equals(rec.id).toArray()).reduce((t,p)=>t+fN(p.advAdj),0):type==='so'&&rec.pos?await getSOPaidAmount(rec.id):0;
       totalsHtml=`<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:12.5px;margin-top:10px;page-break-inside:avoid;break-inside:avoid">${row('Total Taxable Value :',fmt(sub))}${row('Total Tax :',fmt(tx))}${(()=>{ const lp=fN(rec.loyPts), ro=r2(tot-sub-tx+lp); return (Math.abs(ro)>0.004&&type!=='dc'?row('Round off / Adjustment',(ro<0?'-':'')+fmt(Math.abs(ro))):'')+(lp?row('Loyalty discount ('+loyN(lp)+' points)','-'+fmt(lp),'color:#15803d;font-weight:600'):''); })()}
-        <div style="display:flex;gap:16px;font-weight:800;font-size:16px;padding-top:7px;border-top:2px solid #1d9e75;margin-top:5px"><span>Grand Total :</span><span style="min-width:105px;text-align:right">${fmt(tot)}</span></div>${_advSum>0?row(type==='so'?'Less: advance received':'Less: advance adjusted',fmt(_advSum),'color:#0f766e')+`<div style="display:flex;gap:16px;font-weight:800;font-size:14px"><span>Balance payable</span><span style="min-width:105px;text-align:right">${fmt(Math.max(0,r2(tot-_advSum)))}</span></div>`:''}</div>`;
+        <div style="display:flex;gap:16px;font-weight:800;font-size:16px;padding-top:7px;border-top:2px solid #1d9e75;margin-top:5px"><span>Grand Total :</span><span style="min-width:105px;text-align:right">${fmt(tot)}</span></div>${_advSum>0?row(type==='so'?'Less: advance received':'Less: advance adjusted',fmt(_advSum),'color:#0f766e')+`<div style="display:flex;gap:16px;font-weight:800;font-size:14px"><span>Balance payable</span><span style="min-width:105px;text-align:right">${fmt(Math.max(0,r2(tot-_advSum)))}</span></div>`:''}${_pay}</div>`;
       const G={}; L.forEach(l=>{ const k=(l.hsn||'—')+'|'+l.t; const g=G[k]=G[k]||{hsn:l.hsn||'—',t:l.t,base:0,gst:0}; g.base+=l.base; g.gst+=l.gst; });
       const gs=Object.values(G); const sum=k=>gs.reduce((a,g)=>a+g[k],0);
       const H=(t,al)=>`<th style="padding:5px;border:1px solid #d1d5db;background:#f8fafc;font-size:9.5px;text-align:${al||'right'}">${t}</th>`, D=(t,al,b)=>`<td style="padding:4px 5px;border:1px solid #d1d5db;text-align:${al||'right'};${b?'font-weight:700;background:#f8fafc;':''}">${t}</td>`;
@@ -7876,6 +7868,7 @@ async function printDoc(type, id) {
         `<tr>${D('Total','left',1)}${D(n2(sum('base')),'right',1)}${inter?D('','center',1)+D(n2(sum('gst')),'right',1):D('','center',1)+D(n2(sum('gst')/2),'right',1)+D('','center',1)+D(n2(sum('gst')/2),'right',1)}${D(n2(sum('gst')),'right',1)}</tr></tbody></table></div>`;
     }
   }
+  if(type==='dc'){ const p=await prnPays(type,rec); if(p) totalsHtml=`<div style="display:flex;flex-direction:column;align-items:flex-end">${p}</div>`; }
   const payBlock=(type==='inv'||type==='so')&&layR('bank')?payBlockHtml():''; if(!layR('hsnsum')) hsnHtml='';
   window._bothMode=false; window._paperRef={label:{inv:'Invoice',dc:'Delivery Challan',so:'Sales Order',qt:'Quotation'}[type]||'Document',no:docNo}; window._paperName=docFileName({inv:'Invoice',dc:'Delivery Challan',so:'Sales Order',qt:'Quotation'}[type]||'Document',docDate,docNo,rec.custName); window._shareTo=psTo(rec,window._paperRef.label,docNo);
   window._paperHtml = `<div style="font-family:SBRupee,Arial,sans-serif;color:#1e293b">
@@ -7891,7 +7884,7 @@ async function printDoc(type, id) {
             <div style="font-size:16.5px;font-weight:900;letter-spacing:1px;color:#1e293b">${docTitle}</div>
             <div style="font-size:11px;color:#64748b;line-height:2;margin-top:8px">
               ${noLabel}: <strong>${esc(docNo)}</strong><br>
-              ${dateLabel}: <strong>${docDate}</strong><br>
+              ${dateLabel}: <strong>${docDate}${prnT(rec,type)}</strong><br>
               Status: <strong>${esc(rec.status||'Draft')}</strong>${topMeta}
             </div>
           </div>
@@ -7952,6 +7945,10 @@ document.addEventListener('click',e=>{
   keyed.sort((a,b)=>{ let c; if(a.k.n!=null&&b.k.n!=null) c=a.k.n-b.k.n; else if(a.k.n!=null) c=-1; else if(b.k.n!=null) c=1; else c=a.k.s.localeCompare(b.k.s,undefined,{numeric:true}); return dir==='asc'?c:-c; });
   const frag=document.createDocumentFragment(); keyed.forEach(x=>frag.appendChild(x.r)); tb.appendChild(frag);
 });
+/* newest first: by document number, or by date for records numbered by others */
+function docDesc(L,f){ const K=new Map(L.map(r=>{ const s=String(r[f]||''), m=s.match(/^(.*?)(\d+)\D*$/); return [r,{p:(m?m[1]:s).toUpperCase().replace(/[^A-Z0-9]/g,''),n:m?parseInt(m[2],10):-1}]; }));
+  return L.sort((a,b)=>{ const x=K.get(a), y=K.get(b); return y.p.localeCompare(x.p,undefined,{numeric:true})||y.n-x.n||b.id-a.id; }); }
+const dateDesc=L=>L.sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.id-a.id);
 function wrapTable(cols, rows, extra='') {
   return `<div class="lt-wrap"><table class="lt">
     <thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead>
@@ -8901,7 +8898,7 @@ async function posReceiptHtml(id,w){ const so=id<0, r=await posRec(id); if(!r) r
   const T=(a,b,k)=>`<div class="t ${k||''}"><span>${a}</span><span>${b}</span></div>`, ro=r2(fN(r.total)-fN(r.sub)-fN(r.taxAmt)+fN(r.loyPts)), earn=s.member&&(s.rule||r.loyBack)?loyEarn(L,r):0;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(r.invNo)}</title><style>${rupeeFontCss()}*{box-sizing:border-box;margin:0;padding:0}body{width:${w}mm;padding:3mm ${w<70?2:4}mm 6mm;font:${w<70?10.5:12}px/1.4 SBRupee,Arial,sans-serif;color:#000;background:#fff}h1{font-size:1.25em;line-height:1.25}.c{text-align:center}hr{border:0;border-top:1px dashed #000;margin:6px 0}table{width:100%;border-collapse:collapse}td{vertical-align:top}.n{text-align:right;white-space:nowrap}.i{font-weight:700;padding-top:3px}.t{display:flex;justify-content:space-between;gap:8px}.b{font-size:1.35em;font-weight:700}.s{font-size:.9em}</style></head><body>
    <div class="c"><h1>${esc(co.name)}</h1><div class="s">${esc([co.addr,co.city,co.pin].filter(Boolean).join(', '))}<br>Ph: ${esc(co.phone||'')}${co.gstin?'<br>GSTIN: '+esc(co.gstin):''}${coExtraHtml()}</div></div><hr>
-   <div class="c"><b>${esc(head)}</b></div><div class="t"><span>${so?'Order':'Bill'}: <b>${esc(r.invNo)}</b></span><span>${dpDMY(r.date)} ${esc(r.posTime||'')}</span></div>${c.walkin?'':`<div>Customer: ${esc(r.custName)}${c.phone?' · '+esc(c.phone):''}</div>${c.gstin?`<div>GSTIN: ${esc(c.gstin)}</div>`:''}`}${inter?`<div>Place of supply: ${esc(c.pos||c.state)}</div>`:''}${so&&r.shipDate?`<div>Delivery date: ${dpDMY(r.shipDate)}</div>`:''}<hr>
+   <div class="c"><b>${esc(head)}</b></div><div class="t"><span>${so?'Order':'Bill'}: <b>${esc(r.invNo)}</b></span><span>${prnD(r.date)}${prnT(r,'rcp')}</span></div>${c.walkin?'':`<div>Customer: ${esc(r.custName)}${c.phone?' · '+esc(c.phone):''}</div>${c.gstin?`<div>GSTIN: ${esc(c.gstin)}</div>`:''}`}${inter?`<div>Place of supply: ${esc(c.pos||c.state)}</div>`:''}${so&&r.shipDate?`<div>Delivery date: ${prnD(r.shipDate)}</div>`:''}<hr>
    <table>${rows}</table><hr>${T('Taxable value',n2(r.sub))}${Object.entries(G).map(([t,g])=>inter?T('IGST '+t+'%',n2(g.x)):T('CGST '+t/2+'%',n2(g.x/2))+T('SGST '+t/2+'%',n2(g.x/2))).join('')}${Math.abs(ro)>0.004?T('Round off',(ro<0?'−':'')+n2(Math.abs(ro))):''}${fN(r.loyPts)?T('Loyalty discount ('+loyN(r.loyPts)+' points)','−'+n2(r.loyPts)):''}<hr>${T('TOTAL',fmt(r.total),'b')}<hr>
    ${pays.map(p=>T((so?'Advance by ':'Paid by ')+esc(p.mode||''),n2(p.amount))).join('')}${fN(r.posChange)>0?T('Cash received',n2(fN(pays.filter(p=>p.mode==='Cash').reduce((a,p)=>a+fN(p.amount),0))+fN(r.posChange)))+T('Change given',n2(r.posChange)):''}${(()=>{ const d=r2(fN(r.total)-pays.reduce((a,p)=>a+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt)+fN(p.advAdj),0)); return d>0.5?T('<b>Balance to pay</b>','<b>'+n2(d)+'</b>'):''; })()}
    ${save>=1?`<div class="c" style="margin-top:4px"><b>You saved ${fmt(save+fN(r.loyPts))}</b></div>`:''}${s.member?`<hr><div class="c">Points earned on this bill: <b>${loyN(earn)}</b><br>Points balance: <b>${loyN(Math.max(0,s.bal))}</b> (${fmt(Math.max(0,s.bal))} off your next bill)</div>`:''}<hr><div class="c">Thank you, visit again</div></body></html>`; }
@@ -8936,11 +8933,11 @@ Object.assign(PAGE_TITLES,{pos:'POS Billing',loyalty:'Loyalty Points'}); NO_NEW.
 ══════════════════════════════════════════════════════ */
 const WA_MSG='Dear Customer,\n\nThank you for your business!\n\nPlease find the attached [Document] for your reference.\n\nWarm regards,\n[Company]';
 const WA_MSG_V='Dear Supplier,\n\nPlease find the attached [Document] for your reference.\n\nWarm regards,\n[Company]';
-let PS={key:'print',pos:'58',print:'A4',save:'A4',share:'A4',msg:WA_MSG};
+var PS={key:'print',pos:'58',print:'A4',save:'A4',share:'A4',msg:WA_MSG,df:'DD-MM-YYYY',tf:'24',tm:{rcp:true},pay:{inv:true,so:true,dc:true}};
 const PS_SIZE={A4:'A4',A5:'A5 (half of A4)',A5x2:'Two A5 copies on one A4'};
 async function psLoad(){ let r=null; try{ r=await db.settings.get('print'); }catch(e){ return PS; }
   let old='A4'; try{ const p=localStorage.getItem('sb_paper'); if(PS_SIZE[p]) old=p; }catch(e){}   // until settings are saved, keep the paper this device already used
-  const ok=(x,d,L)=>L.includes(x)?x:d, A=['A4','A5','A5x2']; PS={key:'print',pos:ok(r&&r.pos,'58',['58','80','A5','A4']),print:ok(r&&r.print,old,A),save:ok(r&&r.save,old,A),share:ok(r&&r.share,old==='A5'?'A5':'A4',['A4','A5']),msg:(r&&String(r.msg||'').trim())||WA_MSG}; return PS; }
+  const ok=(x,d,L)=>L.includes(x)?x:d, A=['A4','A5','A5x2']; PS={key:'print',pos:ok(r&&r.pos,'58',['58','80','A5','A4']),print:ok(r&&r.print,old,A),save:ok(r&&r.save,old,A),share:ok(r&&r.share,old==='A5'?'A5':'A4',['A4','A5']),msg:(r&&String(r.msg||'').trim())||WA_MSG,df:r&&r.df in PRN_DF?r.df:'DD-MM-YYYY',tf:ok(r&&r.tf,'24',['12','24']),tm:{rcp:true,...((r&&r.tm)||{})},pay:{inv:true,so:true,dc:true,...((r&&r.pay)||{})}}; return PS; }
 function posSize(){ let s=''; try{ s=localStorage.getItem('sb_pos_size')||''; }catch(e){} return ['58','80','A5','A4'].includes(s)?s:PS.pos; }
 /* paper for one action: the size picked for this document, else the saved setting */
 function psPaper(k){ const p=window._paperPick; return p&&!(k==='share'&&p==='A5x2')?p:PS[k]; }
@@ -8955,9 +8952,17 @@ function psFormHtml(){ const S=(id,k,L,t,h)=>`<div class="fg"><label>${t}</label
     <div class="fr"><div class="fg"><label>POS Receipt Size</label><select id="ps-pos"><option value="58" ${PS.pos==='58'?'selected':''}>58 mm (default)</option><option value="80" ${PS.pos==='80'?'selected':''}>80 mm</option><option value="A5" ${PS.pos==='A5'?'selected':''}>A5 invoice</option><option value="A4" ${PS.pos==='A4'?'selected':''}>A4 invoice</option></select><div style="font-size:11px;color:var(--t3);margin-top:3px">Paper used when you press Save and print in POS</div></div>
     ${S('ps-print','print',['A4','A5','A5x2'],'Print Size','Paper used when you press Print')}</div>
     <div class="fr">${S('ps-save','save',['A4','A5','A5x2'],'Download Size','Page size of PDFs you save')}${S('ps-share','share',['A4','A5'],'Share Size','Page size of PDFs sent to customers')}</div>
+    <div style="font-weight:700;font-size:13px;margin:8px 0 6px">Date and time on documents</div>
+    <div class="fr"><div class="fg"><label>Date format</label><select id="ps-df" onchange="psDtEx()">${Object.keys(PRN_DF).map(f=>`<option value="${f}" ${PS.df===f?'selected':''}>${f.replace('MMM','Mon')}</option>`).join('')}</select><div style="font-size:11px;color:var(--t3);margin-top:3px">Prints like: <b id="ps-dtx"></b></div></div>
+    <div class="fg"><label>Time format</label><select id="ps-tf" onchange="psDtEx()"><option value="24" ${PS.tf==='24'?'selected':''}>24 hours</option><option value="12" ${PS.tf==='12'?'selected':''}>12 hours with AM / PM</option></select><div style="font-size:11px;color:var(--t3);margin-top:3px">The app's own pages keep DD-MM-YYYY</div></div></div>
+    <div class="ps-dt">${Object.entries(PRN_DOC).map(([k,l])=>`<label>${l}<select class="ps-tm" data-k="${k}"><option value="">Date only</option><option value="1" ${PS.tm[k]?'selected':''}>Date and time</option></select></label>`).join('')}</div>
+    <div style="font-size:11px;color:var(--t3);margin:-4px 0 10px">Documents made before this update have no time saved, except POS bills, so those print the date only.</div>
+    <div style="font-weight:700;font-size:13px;margin:8px 0 6px">Print payment type and paid amount on (A4 and A5)</div>
+    <div class="ps-pay">${Object.entries(PRN_PAY).map(([k,l])=>`<label><input type="checkbox" class="ps-py" data-k="${k}" ${PS.pay[k]?'checked':''}> ${l}</label>`).join('')}</div>
     <div class="fr"><div class="fg full"><label>WhatsApp message to customers</label><textarea id="ps-msg" rows="9">${esc(PS.msg)}</textarea><div style="font-size:11px;color:var(--t3);margin-top:3px">[Document] is replaced with Invoice, Sales Order, Quotation and so on, and [Company] with your business name. "Dear Customer" becomes the customer's name, like "Dear Anitha Raman". <a href="#" onclick="document.getElementById('ps-msg').value=WA_MSG;return false">Use the standard message</a></div></div></div>
     ${waDroid()?`<div class="wa-ap" style="margin:0 0 10px">${waAppHtml()}</div>`:''}<div style="font-size:12px;color:var(--t2)">These apply after you press Save Settings.</div>`; }
-async function psSave(){ if(!document.getElementById('ps-pos')) return; const g=id=>document.getElementById(id).value; await db.settings.put({key:'print',pos:g('ps-pos'),print:g('ps-print'),save:g('ps-save'),share:g('ps-share'),msg:g('ps-msg').trim()===WA_MSG?'':g('ps-msg').trim()}); try{ localStorage.removeItem('sb_pos_size'); }catch(e){} await psLoad(); }
+function psDtEx(){ const e=document.getElementById('ps-dtx'); if(e) e.textContent=prnDate('2026','12','30',document.getElementById('ps-df').value)+' '+prnClock('20:08',document.getElementById('ps-tf').value); }
+async function psSave(){ if(!document.getElementById('ps-pos')) return; const g=id=>document.getElementById(id).value, tm={}, pay={}; document.querySelectorAll('.ps-tm').forEach(e=>tm[e.dataset.k]=!!e.value); document.querySelectorAll('.ps-py').forEach(e=>pay[e.dataset.k]=e.checked); await db.settings.put({key:'print',pos:g('ps-pos'),print:g('ps-print'),save:g('ps-save'),share:g('ps-share'),df:g('ps-df'),tf:g('ps-tf'),tm,pay,msg:g('ps-msg').trim()===WA_MSG?'':g('ps-msg').trim()}); try{ localStorage.removeItem('sb_pos_size'); }catch(e){} await psLoad(); }
 
 /* text in letters the PDF font does not have (Tamil and others) is drawn by the browser and placed as a sharp picture */
 function vpTextImg(it){ const S=5, c=document.createElement('canvas'), x=c.getContext('2d'), font=(it.bold?'700 ':'400 ')+it.fs+'px SBRupee,Arial,sans-serif'; x.font=font; const m=x.measureText(it.s).width||1, w=it.r>it.x?it.r-it.x:m, h=it.fs*1.9; c.width=Math.ceil((w+2)*S); c.height=Math.ceil(h*S);

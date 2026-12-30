@@ -52,6 +52,10 @@ If you already have lists in Excel or Tally, use **More > Data Import & Export**
 
 **Quotation or order first:** make a Quotation or Sales Order, then convert it to an invoice or delivery challan from its list. Stock goes out only once.
 
+**Delivery challans:** open **Sales > Delivery Challans & Dispatch**. Every challan is listed, newest number first. On each one, **Edit DC** changes the challan itself, and **Dispatch** opens packed by, dispatched by, courier, tracking number and delivery date. The same dispatch details are inside the challan form.
+
+**Date, time and payment on documents:** in **Settings > Print Settings**, choose the date format, 12-hour (AM / PM) or 24-hour time, and "Date only" or "Date and time" for each document. You can also choose whether A4 and A5 invoices, sales orders and delivery challans show the payment type and paid amount.
+
 ## 3. Money received and paid
 
 - **Sales > Payments Received:** record money from customers against their invoices.
