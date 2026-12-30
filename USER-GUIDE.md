@@ -19,6 +19,12 @@ If you already have lists in Excel or Tally, use **More > Data Import & Export**
 3. Choose Cash, UPI, Card or Split, then press **Save and print** (F9).
    - For UPI, a QR code is shown. The app cannot see your bank, so check that the money has arrived before you confirm.
 
+**Invoice or Sales Order in POS**
+- When you open POS Billing, it asks what you are billing: **Billing for Invoice** or **Billing for Sales Order**. The two buttons above the customer switch it at any time.
+- A Sales Order does not reduce the stock. Press **Save Sales Order** (F9), enter an advance or delivery date if there is one, and it prints in the chosen paper size.
+- To bill it later, open **Sales > Sales Orders** and press **Invoice** on that order.
+- To stop the question, change **Bill type** at the bottom of the POS bill to always Invoice or always Sales Order. This is kept on that device.
+
 **Printing from POS**
 - Press the **Printer** button in POS and choose the paper size: 58 mm or 80 mm receipt, or the full invoice on A5 or A4.
 - With A4 or A5, **F9** saves the bill and opens the print window straight away. After printing, POS is ready for the next bill.
@@ -67,6 +73,8 @@ If you already have lists in Excel or Tally, use **More > Data Import & Export**
 ## 6. Loyalty points (optional)
 
 Open **Sales > Loyalty Points**, tick **Loyalty programme is on**, set the percentage and press **Save rules**. One point is worth ₹1 off a later bill.
+
+**Points for old invoices:** press **Add points to old invoices**, choose all, B2C or B2B customers and the dates, check the list and press **Add**. Invoices that already have points are left out, and the points can be taken back from the same window.
 
 ## 7. Backup: the most important habit
 
