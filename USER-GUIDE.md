@@ -107,6 +107,8 @@ The app changes its layout by itself on a small screen. Your records and bills w
 
 ## Common questions
 
+**Which version do I have?** It is shown under the logo at the top of the menu, and in Settings. Tap it to see what changed in each update.
+
 **My records are missing.** Check the **FY** button first; you may be in another year. Check too that you are in the same browser and on the same device as before.
 
 **Can two people use the same data?** No. This version has no sync between devices.
