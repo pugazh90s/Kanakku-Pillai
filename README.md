@@ -4,6 +4,8 @@ A free billing, GST, stock and accounts app for small businesses in India. It is
 
 **Open the app: https://pugazh90s.github.io/Kanakku-Pillai/**
 
+[About the app](https://pugazh90s.github.io/Kanakku-Pillai/about.html) · [Privacy policy](https://pugazh90s.github.io/Kanakku-Pillai/privacy.html)
+
 ![Dashboard](screenshots/dashboard.png)
 
 ## What it does
