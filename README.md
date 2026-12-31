@@ -16,7 +16,10 @@ A free billing, GST, stock and accounts app for small businesses in India. It is
 - **Reports:** profit and loss, profit by product and customer, ageing, stock, cash flow and more, with pivot tables and charts in Excel
 - **Loyalty points** (switched off until you turn it on)
 - **Cash and bank:** petty cash, bank and payment gateway accounts with your own names, each with its own book
-- **Many companies, many kinds of business:** trading, retail, making or packing, services. Each company shows only the menus it needs
+- **Small shop mode:** a simple home page, Cash Book and Credit Book, like a day book
+- **Bank statements:** import Excel or CSV into the right account, and match gateway settlements to customer payments
+- **Daily backup:** one file with every company and year, to your Google Drive app, a folder or Downloads
+- **Many companies, many kinds of business:** small shop, trading, retail, making or packing, services. Each company shows only the menus it needs
 - **Services:** rates per hour, month or project without stock, and invoices that repeat
 - **Imports:** Tally (Excel, PDF, XML), bank statements, customers and items from Excel
 - **Barcode labels:** print price and barcode stickers for one item or many, on A4 / A5 paper, sticker sheets, label printer rolls or a 58 / 80 mm receipt printer, with live preview and PDF
@@ -44,7 +47,7 @@ The full steps are in the [user guide](USER-GUIDE.md).
 ## Please read: your data
 
 - **Everything you enter stays in your own browser, on your own device.** It is not sent to us or to any server.
-- **Clearing the browser's site data deletes your records.** So does losing the device. Go to **More > Data Import & Export > Download backup** often, and keep the file somewhere safe.
+- **Clearing the browser's site data deletes your records.** So does losing the device. Go to **More > Data Import & Export**, turn on **Daily backup** or press **Download backup** often, and keep the file somewhere safe.
 - Another phone or computer starts empty. Move your data by restoring your backup file there. There is no automatic sync between devices.
 - There is no password. Anyone who can use your browser can open your accounts.
 

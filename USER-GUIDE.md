@@ -70,7 +70,21 @@ If you already have lists in Excel or Tally, use **More > Data Import & Export**
 - Payments and expenses then have **Received in** or **Paid from**. You can change it on each one.
 - Each account has its own book. In petty cash, use **Add expense**, **Add money** and **Count cash**.
 - When a payment gateway pays into your bank, open it and press **Money reached bank**. Enter the charge from the gateway's own report. The app saves the charge as an expense.
-- In **More > Bank Statement**, a line can be posted as money to or from another account.
+- When a payment gateway sends one amount for several customer payments, the app suggests which payments are in it. Check the ticks before you save.
+
+### Import a bank or gateway statement
+
+- Open **Bank > Import Statement** and choose the Excel or CSV file. PDF statements are not read.
+- The app finds the account from the file when it can, and asks you to confirm. You can choose any bank, payment gateway or petty cash account, or add a new one there.
+- Each line gets a suggestion: payment received, vendor payment, expense, or money moved to another account. Check it, then post it. A transfer that is in both banks' statements is counted once.
+
+### Small shop: Home, Cash Book and Credit Book
+
+- In **More > Business Type & Menus**, tick **Small shop, simple**. The menu becomes short. You can turn on any other menu there when you need it.
+- **Home** shows cash in hand, today's balance, what you'll get and what you'll pay.
+- **Cash in** is for sales, money from customers and your own money. **Cash out** is for expenses, suppliers, goods and own use. Type `42*200 rice` and the app works out the amount.
+- **Credit Book** has one page for each customer or supplier, with **You gave**, **You got** and the balance. When you add a person, enter the **Old balance** from your old book.
+- If your company has a GSTIN, sales go through POS or an invoice, so that the tax is recorded.
 
 ### Services and repeat invoices
 
@@ -104,8 +118,12 @@ Open **Sales > Loyalty Points**, tick **Loyalty programme is on**, set the perce
 
 Your records live only in this browser, on this device.
 
-- **Take a backup:** **More > Data Import & Export > Download backup**. Do it every working day, and copy the file to a pen drive or your own cloud drive. Each backup holds one financial year of one company, so take one for each company you use.
-- **Restore:** use **Restore from backup** in the same place. It replaces everything in the open year.
+- **Take a backup:** **More > Data Import & Export > Download backup**. Do it every working day, and copy the file to a pen drive or your own cloud drive. This file holds one financial year of one company.
+- **Daily backup:** in the same place, tick **Daily backup** and choose where to save. One file holds all your companies and years.
+  - **On a phone:** choose **Google Drive app or other app**. The home page shows a button once a day. Press it, choose Drive and press Save.
+  - **On a computer:** choose **Folder on this computer** and pick a folder. With Google Drive for desktop, pick a folder inside Google Drive. It saves once a day when you open the app. If your browser asks again, the home page shows a button.
+  - The file is not locked with a password, so keep it private.
+- **Restore:** use **Restore from backup** in the same place. It replaces everything in the open year. A daily backup file lets you tick which companies and years to bring back.
 - **Move to a new phone or computer:** download a backup on the old one, open the app on the new one, and restore it.
 - Do not use a private / incognito window. Its data is deleted when you close it.
 - Do not use "clear browsing data" for this site without a backup.

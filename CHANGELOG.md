@@ -1,5 +1,15 @@
 # What changed in each version
 
+## 2.1 (31-12-2026)
+
+- Small shop: a new business type with a simple home page, Cash Book and Credit Book. Every other menu is optional
+- Import Statement is now inside Bank in the menu. It asks which bank, payment gateway or petty cash account the file is for, and finds it from the file when it can
+- Gateway settlements: one bank credit is matched to the customer payments in it, and the charge is worked out and saved as an expense
+- Reads the settlement report of a payment gateway, with charge and GST
+- Bank to bank and petty cash lines are found and counted only once
+- Each account shows if its statement matches the book
+- Daily backup: one file with every company and year, saved to your Google Drive app, a folder or Downloads. It is off until you turn it on in Data Import & Export
+
 ## 2.0 (31-12-2026)
 
 - Petty cash, bank and payment gateway accounts in the menu, each with the name you give and its own book
