@@ -1,5 +1,9 @@
 # What changed in each version
 
+## 2.1.1 (31-12-2026)
+
+- Google Drive sign-in for the daily backup is being tested. It will show for everyone after Google's check
+
 ## 2.1 (31-12-2026)
 
 - Small shop: a new business type with a simple home page, Cash Book and Credit Book. Every other menu is optional

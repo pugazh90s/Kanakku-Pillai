@@ -1,6 +1,6 @@
 /* Kanakku Pillai: keeps the app and its libraries on the device, so it opens without internet.
    The app page is fetched fresh when online, so users get new versions; the saved copy is used when offline. */
-const CACHE = 'kanakku-pillai-v10';
+const CACHE = 'kanakku-pillai-v11';
 const APP = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 const LIBS = [
   'https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css',
