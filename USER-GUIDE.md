@@ -120,7 +120,8 @@ Your records live only in this browser, on this device.
 
 - **Take a backup:** **More > Data Import & Export > Download backup**. Do it every working day, and copy the file to a pen drive or your own cloud drive. This file holds one financial year of one company.
 - **Daily backup:** in the same place, tick **Daily backup** and choose where to save. One file holds all your companies and years.
-  - **On a phone:** choose **Google Drive app or other app**. The home page shows a button once a day. Press it, choose Drive and press Save.
+  - **Google Drive (phone or computer):** choose **Google Drive**, press **Back up now** and sign in with your own Google account. The home page then shows a button once a day. The file goes to the folder **Kanakku Pillai Backup** in your Drive. The app can open only the files it made there. **Restore from Drive** and **Disconnect** are in the same place.
+  - **Without signing in, on a phone:** choose **Google Drive app or other app**, press the daily button, choose Drive and press Save.
   - **On a computer:** choose **Folder on this computer** and pick a folder. With Google Drive for desktop, pick a folder inside Google Drive. It saves once a day when you open the app. If your browser asks again, the home page shows a button.
   - The file is not locked with a password, so keep it private.
 - **Restore:** use **Restore from backup** in the same place. It replaces everything in the open year. A daily backup file lets you tick which companies and years to bring back.

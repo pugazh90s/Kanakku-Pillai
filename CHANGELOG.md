@@ -1,5 +1,9 @@
 # What changed in each version
 
+## 2.1.2 (31-12-2026)
+
+- Daily backup can sign in to your own Google Drive and save there with one tap a day. Restore from Drive is in the same place
+
 ## 2.1.1 (31-12-2026)
 
 - Google Drive sign-in for the daily backup is being tested. It will show for everyone after Google's check

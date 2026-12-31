@@ -20,7 +20,7 @@ A free billing, GST, stock and accounts app for small businesses in India. It is
 - **Cash and bank:** petty cash, bank and payment gateway accounts with your own names, each with its own book
 - **Small shop mode:** a simple home page, Cash Book and Credit Book, like a day book
 - **Bank statements:** import Excel or CSV into the right account, and match gateway settlements to customer payments
-- **Daily backup:** one file with every company and year, to your Google Drive app, a folder or Downloads
+- **Daily backup:** one file with every company and year, to your own Google Drive, a folder or Downloads
 - **Many companies, many kinds of business:** small shop, trading, retail, making or packing, services. Each company shows only the menus it needs
 - **Services:** rates per hour, month or project without stock, and invoices that repeat
 - **Imports:** Tally (Excel, PDF, XML), bank statements, customers and items from Excel
