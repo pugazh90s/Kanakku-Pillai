@@ -4,7 +4,7 @@ A free billing, GST, stock and accounts app for small businesses in India. It is
 
 **Open the app: https://pugazh90s.github.io/Kanakku-Pillai/**
 
-[About the app](https://pugazh90s.github.io/Kanakku-Pillai/about.html) · [Privacy policy](https://pugazh90s.github.io/Kanakku-Pillai/privacy.html)
+[About the app](https://pugazh90s.github.io/Kanakku-Pillai/about.html) · [Compare with Tally and Zoho Books](https://pugazh90s.github.io/Kanakku-Pillai/compare.html) · [Privacy policy](https://pugazh90s.github.io/Kanakku-Pillai/privacy.html)
 
 ![Dashboard](screenshots/dashboard.png)
 
@@ -36,6 +36,32 @@ A free billing, GST, stock and accounts app for small businesses in India. It is
 **On a phone**
 
 ![Dashboard, invoices, invoice form and POS on a phone](screenshots/mobile.png)
+
+## Why use Kanakku Pillai?
+
+- **It costs nothing.** There is no paid plan, so no feature is locked.
+- **You can start now.** Open the link and make a bill. There is no sign-up.
+- **Your records stay on your own device**, and a backup can go to your own Google Drive.
+- **Billing works offline** after the first visit.
+- **The shop counter is included:** barcode scanning, receipts, UPI QR code, labels and loyalty points.
+
+### Compared with TallyPrime and Zoho Books
+
+| | **Kanakku Pillai** | TallyPrime | Zoho Books |
+|---|---|---|---|
+| **Price** | Free. All features included | Silver, one computer: ₹9,000 a year, or ₹22,500 for a lifetime licence | Free plan, or paid plans from ₹749 a month when paid yearly |
+| **Invoices in a year** | No limit set by the app | No limit mentioned on its price page | 1,000 on Free, 5,000 on Standard |
+| **Start using it** | Open the link. No sign-up, nothing to install | Install on Windows. Other computers use its paid Cloud Access | Create an account, then use the browser or mobile app |
+| **Work without internet** | Yes, after the first visit | Yes. GST filing and e-invoices need internet | It is an online service |
+| **Use on a phone** | Yes, the full app | Reports in the phone browser. Making entries needs Cloud Access | Yes, Android and iPhone apps |
+| **Where your records are** | In your own browser, on your device | On your computer | On Zoho’s servers |
+| **Counter billing (POS)** | Included | Included | Zoho POS is a separate product. Its free plan has 50 POS transactions |
+| **Loyalty points** | Included | Not mentioned on the pages we checked | In Zoho POS Premium, ₹2,099 a month for each location, paid yearly |
+| **GST reports** | GSTR-1 and GSTR-3B working sheets in Excel, and GSTR-2B matching | Yes, and can upload and file GSTR-1 | Yes, with filing |
+
+**Choose Tally or Zoho Books instead** if you need to make e-invoices or e-way bills, file GST returns from the app, share the same records between several people, or print a balance sheet. Kanakku Pillai does not have these today.
+
+Prices are before GST and were checked on 01-01-2027 on the [TallyPrime](https://tallysolutions.com/buy-tally/) and [Zoho Books](https://www.zoho.com/in/books/pricing/) price pages. See the [full comparison](https://pugazh90s.github.io/Kanakku-Pillai/compare.html) for all details and sources. The names belong to their owners, who are not connected with this project.
 
 ## Start using it
 
