@@ -645,7 +645,7 @@ db.version(3).stores(SB_SCHEMA);
 /* ══════════════════════════════════════════════════════
    SEARCHABLE DROPDOWNS — customer / vendor / invoice / item pickers: type letters to filter
 ══════════════════════════════════════════════════════ */
-const SS_IDS=['pl-party','so-cust','qt-cust','inv-cust','dc-cust','pr-cust','po-vendor','pm-vendor','grn-vendor','b-vendor','so-qt','inv-so','pr-inv','pr-so','pm-bill','dc-inv','grn-po','grn-bill','b-po','exp-item','adj-item'];
+const SS_IDS=['nt-ref','nt-party','pl-party','so-cust','qt-cust','inv-cust','dc-cust','pr-cust','po-vendor','pm-vendor','grn-vendor','b-vendor','so-qt','inv-so','pr-inv','pr-so','pm-bill','dc-inv','grn-po','grn-bill','b-po','exp-item','adj-item'];
 let _ssPanel=null;
 function ssClosePanel(){ if(_ssPanel){ _ssPanel.remove(); _ssPanel=null; } }
 function ssEnhance(sel){
@@ -931,16 +931,25 @@ async function reverseInvoice(invId) {
 const invTakesStock=i=>!!i&&!i.stockByDC&&!['Draft','Cancelled'].includes(i.status);
 async function invSetStatus(id,val){ const i=await db.inv.get(id); if(!i) return;
   const was=invTakesStock(i), will=invTakesStock({...i,status:val});
-  for(const r of (i.rows||[])){ if(!r.itemId||!(fN(r.qty)>0)) continue; if(was&&!will) await stockBack(r.itemId,r.qty); if(!was&&will) await stockOut(r.itemId,r.qty); }
-  await db.inv.update(id,{status:val}); }
-async function invDeleteFull(id){ await reverseInvoice(id); await db.inv.delete(id);
-  const pays=await db.payR.where('invoiceId').equals(id).toArray(); for(const p of pays) await db.payR.delete(p.id); }
+  if(['Draft','Cancelled'].includes(val)) await noteLock('cn',[id],'change the invoice');
+  await db.transaction('rw',db.tables,async()=>{ for(const r of (i.rows||[])){ if(!r.itemId||!(fN(r.qty)>0)) continue; if(was&&!will) await stockBack(r.itemId,r.qty); if(!was&&will) await stockOut(r.itemId,r.qty); }
+  await db.inv.update(id,{status:val}); }); }
+async function invDeleteFull(id){ await noteLock('cn',[id],'delete the invoice'); await db.transaction('rw',db.tables,async()=>{ await reverseInvoice(id); await db.inv.delete(id);
+  const pays=await db.payR.where('invoiceId').equals(id).toArray(); for(const p of pays) await db.payR.delete(p.id); }); }
+/* Items an invoice would take beyond the stock. What its saved copy already holds (own) counts as available,
+   and an edit that takes no more than before is not asked about again. Services, and companies that hide the stock menu, are skipped. */
+async function invShort(rows,own){ if(typeof bzOn==='function'&&!bzOn('stock')) return [];
+  const sum=R=>{ const m=new Map(); (R||[]).forEach(r=>{ const k=parseInt(r.itemId), q=fN(r.qty); if(k&&q>0) m.set(k,(m.get(k)||0)+q); }); return m; };
+  const need=sum(rows), had=sum(own), L=[];
+  for(const [k,q] of need){ const it=await db.items.get(k); if(!it||it.svc) continue; const h=had.get(k)||0, have=fmtQty(fN(it.stock)+h); if(q>h+1e-9&&q>have+1e-9) L.push({name:it.name,unit:it.unit||'',have,need:fmtQty(q)}); }
+  return L; }
+const invShortOk=(L,w)=>!L.length||confirm('Not enough stock:\n\n'+L.map(x=>x.name+': '+x.have+' '+x.unit+' in stock, '+x.need+' '+(w||'needed')).join('\n')+'\n\nStock will go below zero. Save anyway?');
 /* Customers, vendors and items that are used on documents cannot be deleted (the documents would lose them) */
 async function sbInUse(table,id){ id=parseInt(id);
   const by={customers:[['qt','customerId'],['so','customerId'],['inv','customerId'],['dc','customerId'],['payR','customerId']],
     vendors:[['po','vendorId'],['bills','vendorId'],['grn','vendorId'],['payM','vendorId']],
     items:[['po'],['bills'],['grn'],['qt'],['so'],['inv'],['dc'],['adj','itemId']]}[table]; if(!by) return 0;
-  let n=0; for(const [t,f] of by){ const all=await db[t].toArray(); n+=all.filter(r=>f?parseInt(r[f])===id:(r.rows||[]).some(x=>parseInt(x.itemId)===id)).length; } return n; }
+  let n=0; for(const [t,f] of by){ const all=await db[t].toArray(); n+=all.filter(r=>f?parseInt(r[f])===id:(r.rows||[]).some(x=>parseInt(x.itemId)===id)).length; } if(!n){ const K={customers:'customerId',vendors:'vendorId'}[table]; n=[...await noteAll('cn'),...await noteAll('dn')].filter(x=>K?x[K]===id:x.rows.some(y=>y.itemId===id)).length; } return n; }
 async function bulkDelMasters(table,checked,label,page){
   const used=[]; for(const id of checked) if(await sbInUse(table,id)) used.push(id);
   const ok=checked.filter(x=>!used.includes(x));
@@ -969,20 +978,19 @@ async function dcStockRelease(id){ const dc=await db.dc.get(id); if(dc&&dc.stock
 async function getVendorBalance(vid) {
   const bills = (await db.bills.where('vendorId').equals(vid).toArray()).filter(b=>b.status!=='Cancelled');
   const payments = await db.payM.where('vendorId').equals(vid).toArray();
-  return fN((await db.vendors.get(vid)||{}).oldDue) + bills.reduce((s,b)=>s+fN(b.total),0) - payments.reduce((s,p)=>s+fN(p.amount)+fN(p.tdsAmt),0);
+  return fN((await db.vendors.get(vid)||{}).oldDue) + bills.reduce((s,b)=>s+fN(b.total),0) - payments.reduce((s,p)=>s+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt),0);
 }
 
 async function getCustomerBalance(cid) {
   const invs = await db.inv.where('customerId').equals(cid).toArray();
   const payments = await db.payR.where('customerId').equals(cid).toArray();
-  const creditNotes = 0; // future
   return fN((await db.customers.get(cid)||{}).oldDue) + invs.filter(i=>i.status!=='Cancelled').reduce((s,i)=>s+fN(i.total),0)
     - payments.reduce((s,p)=>s+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt),0);
 }
 
 async function getBillPaidAmount(billId, excludePayId=null) {
   const pays = await db.payM.where('billId').equals(billId).toArray();
-  return pays.filter(p=>p.id!==excludePayId).reduce((s,p)=>s+fN(p.amount)+fN(p.tdsAmt),0);
+  return pays.filter(p=>p.id!==excludePayId).reduce((s,p)=>s+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt),0);
 }
 
 async function getInvoicePaidAmount(invoiceId, excludePayId=null) {
@@ -1228,6 +1236,7 @@ const MENU = [
     { page:'vendors', label:'Vendors', icon:'building-store' },
     { page:'po',      label:'Purchase Orders', icon:'clipboard-list' },
     { page:'bills',   label:'Bills', icon:'file-invoice' },
+    { page:'dn',      label:'Debit Notes', icon:'receipt-refund' },
     { page:'grn',     label:'GRN', icon:'package-import' },
     { page:'payM',    label:'Payments Made', icon:'credit-card' },
   ]},
@@ -1243,6 +1252,7 @@ const MENU = [
     { page:'qt',        label:'Quotations', icon:'file-text' },
     { page:'so',        label:'Sales Orders', icon:'truck' },
     { page:'inv',       label:'Invoices', icon:'receipt' },
+    { page:'cn',        label:'Credit Notes', icon:'receipt-refund' },
     { page:'dc',        label:'Delivery Challans & Dispatch', icon:'truck-delivery' },
     { page:'payR',      label:'Payments Received', icon:'cash' },
   ]},
@@ -1257,7 +1267,7 @@ const MENU = [
 
 const openSecs = new Set(['purchase','inventory','sales','expenses','more']);
 
-const APP_VER=[{"v": "2.1.2", "d": "2026-12-31", "t": ["Daily backup can sign in to your own Google Drive and save there with one tap a day. Restore from Drive is in the same place"]}, {"v": "2.1.1", "d": "2026-12-31", "t": ["Google Drive sign-in for the daily backup is being tested. It will show for everyone after Google's check"]}, {"v": "2.1", "d": "2026-12-31", "t": ["Small shop: a new business type with a simple home page, Cash Book and Credit Book. Every other menu is optional", "Import Statement is now inside Bank in the menu. It asks which bank, payment gateway or petty cash account the file is for, and finds it from the file when it can", "Gateway settlements: one bank credit is matched to the customer payments in it, and the charge is worked out and saved as an expense", "Reads the settlement report of a payment gateway, with charge and GST", "Bank to bank and petty cash lines are found and counted only once", "Each account shows if its statement matches the book", "Daily backup: one file with every company and year, saved to your Google Drive app, a folder or Downloads. It is off until you turn it on in Data Import & Export"]}, {"v": "2.0", "d": "2026-12-31", "t": ["Petty cash, bank and payment gateway accounts in the menu, each with the name you give and its own book", "Choose the account on payments, POS bills and expenses. Gateway charges are saved as an expense", "Business Type & Menus: tick one or more types and hide the menus you don't use", "Services with a rate per hour, month or project, without stock", "Repeat Invoices: a draft for you to check when the next one is due", "My Companies: keep several companies, each with its own data", "Stronger protection against harmful content in imported files"]}, {"v": "1.9", "d": "2026-12-31", "t": ["POS bill fits on one phone screen, with 4 items in view", "Smaller buttons on Loyalty Points and Delivery Challans on the phone", "Delivery Challans opens as small cards on the phone, with search and filter on top"]}, {"v": "1.8", "d": "2026-12-31", "t": ["The app version and this list of updates"]}, {"v": "1.7", "d": "2026-12-30", "t": ["Delivery Challans page lists every challan, with Edit DC and Dispatch buttons", "Date format, 12 or 24 hour time, and date only or date and time for each document", "Payment type and paid amount on A4 and A5 documents", "Document lists start with the newest number"]}, {"v": "1.6", "d": "2026-12-30", "t": ["POS Billing asks for Invoice or Sales Order when you open it", "Loyalty points for old invoices"]}, {"v": "1.5", "d": "2026-12-30", "t": ["Uploaded photos suggest the matching items", "A4 and A5 bills print straight from POS"]}, {"v": "1.4", "d": "2026-12-29", "t": ["Barcode label printing for sales items"]}, {"v": "1.3", "d": "2026-12-29", "t": ["Product photos in POS, lists and documents", "Arrow keys in the POS search lists"]}, {"v": "1.2", "d": "2026-12-29", "t": ["Barcode scanning in POS with the camera or a scanner"]}, {"v": "1.1", "d": "2026-12-29", "t": ["Phone layout for every page"]}, {"v": "1.0", "d": "2026-12-28", "t": ["First version"]}];
+const APP_VER=[{"v": "2.3", "d": "2027-01-01", "t": ["Credit notes: record goods a customer returned, or a price you reduced later. Stock, balance, profit and GST reports are updated, and it prints or shares as PDF", "Debit notes: the same for goods you send back to a vendor", "A credit can reduce the unpaid invoice, stay as the customer's advance, or be paid back", "The invoice list opens much faster when you have thousands of invoices. It shows 100 at a time, and search, filters, sorting, Select All and Excel still cover all of them", "Loyalty points: a credit note takes back the points earned on the returned part, and gives back points the customer had used on it", "If saving an invoice fails, nothing is changed. The invoice, its stock and its payments are always saved together", "A GRN is saved together with its stock, or not at all", "The invoice page asks before it sells more than you have in stock", "The home page reminds you to turn on the daily backup after your first few entries", "The home page also opens faster with many payments", "On a computer, the Edit and Delete buttons of invoices and bills are no longer cut off at the right", "Editing a paid bill no longer turns it back to Open", "GSTR-1: inter-state sales to unregistered customers are listed one by one from ₹1 lakh, the limit since August 2024"]}, {"v": "2.1.2", "d": "2026-12-31", "t": ["Daily backup can sign in to your own Google Drive and save there with one tap a day. Restore from Drive is in the same place"]}, {"v": "2.1.1", "d": "2026-12-31", "t": ["Google Drive sign-in for the daily backup is being tested. It will show for everyone after Google's check"]}, {"v": "2.1", "d": "2026-12-31", "t": ["Small shop: a new business type with a simple home page, Cash Book and Credit Book. Every other menu is optional", "Import Statement is now inside Bank in the menu. It asks which bank, payment gateway or petty cash account the file is for, and finds it from the file when it can", "Gateway settlements: one bank credit is matched to the customer payments in it, and the charge is worked out and saved as an expense", "Reads the settlement report of a payment gateway, with charge and GST", "Bank to bank and petty cash lines are found and counted only once", "Each account shows if its statement matches the book", "Daily backup: one file with every company and year, saved to your Google Drive app, a folder or Downloads. It is off until you turn it on in Data Import & Export"]}, {"v": "2.0", "d": "2026-12-31", "t": ["Petty cash, bank and payment gateway accounts in the menu, each with the name you give and its own book", "Choose the account on payments, POS bills and expenses. Gateway charges are saved as an expense", "Business Type & Menus: tick one or more types and hide the menus you don't use", "Services with a rate per hour, month or project, without stock", "Repeat Invoices: a draft for you to check when the next one is due", "My Companies: keep several companies, each with its own data", "Stronger protection against harmful content in imported files"]}, {"v": "1.9", "d": "2026-12-31", "t": ["POS bill fits on one phone screen, with 4 items in view", "Smaller buttons on Loyalty Points and Delivery Challans on the phone", "Delivery Challans opens as small cards on the phone, with search and filter on top"]}, {"v": "1.8", "d": "2026-12-31", "t": ["The app version and this list of updates"]}, {"v": "1.7", "d": "2026-12-30", "t": ["Delivery Challans page lists every challan, with Edit DC and Dispatch buttons", "Date format, 12 or 24 hour time, and date only or date and time for each document", "Payment type and paid amount on A4 and A5 documents", "Document lists start with the newest number"]}, {"v": "1.6", "d": "2026-12-30", "t": ["POS Billing asks for Invoice or Sales Order when you open it", "Loyalty points for old invoices"]}, {"v": "1.5", "d": "2026-12-30", "t": ["Uploaded photos suggest the matching items", "A4 and A5 bills print straight from POS"]}, {"v": "1.4", "d": "2026-12-29", "t": ["Barcode label printing for sales items"]}, {"v": "1.3", "d": "2026-12-29", "t": ["Product photos in POS, lists and documents", "Arrow keys in the POS search lists"]}, {"v": "1.2", "d": "2026-12-29", "t": ["Barcode scanning in POS with the camera or a scanner"]}, {"v": "1.1", "d": "2026-12-29", "t": ["Phone layout for every page"]}, {"v": "1.0", "d": "2026-12-28", "t": ["First version"]}];
 const verSeen=()=>{ try{ return localStorage.getItem('sb_ver_seen')===APP_VER[0].v; }catch(e){ return true; } };
 const verTag=()=>`<button type="button" class="ver-tag" onclick="verOpen()" title="See what changed in each update">Version ${APP_VER[0].v}${verSeen()?'':'<b>New</b>'}<span>What's new</span></button>`;
 function verOpen(){ try{ localStorage.setItem('sb_ver_seen',APP_VER[0].v); }catch(e){} document.querySelectorAll('.ver-tag b').forEach(e=>e.remove());
@@ -1297,6 +1307,7 @@ function toggleSec(sec) {
    TOPBAR
 ══════════════════════════════════════════════════════ */
 const PAGE_TITLES = {
+  cn:'Credit Notes', dn:'Debit Notes',
   dashboard:'Dashboard', vendors:'Vendors', po:'Purchase Orders',
   bills:'Bills', grn:'Goods Received Notes', payM:'Payments Made',
   items:'Sales Items', pitems:'Purchase Items', stockP:'Purchase Items', conv:'Processing / Packing', stockS:'Sales Items', adj:'Inventory Adjustments', stock:'Stock Report',
@@ -1344,7 +1355,8 @@ async function fyGo(fy,copyFrom){
     try{
       const t=fyOpen(fy); const had=(await t.customers.count())+(await t.items.count());
       if(!had){ const sdb=fyOpen(copyFrom);
-        for(const tn of ['settings','vendors','customers','items']){ const rows=await loyCarry(tn,sdb,await sdb.table(tn).toArray(),fy>copyFrom,fy); if(rows.length) await t.table(tn).bulkPut(rows); }
+        for(const tn of ['settings','vendors','customers','items']){ const rows=(await loyCarry(tn,sdb,await sdb.table(tn).toArray(),fy>copyFrom,fy)).filter(r=>tn!=='settings'||!/^(cn|dn):/.test(r.key));   // notes stay in their own year
+          if(rows.length) await t.table(tn).bulkPut(rows); }
         sdb.close(); }
       t.close();
     }catch(e){ console.warn('copy masters failed',e); }
@@ -1393,7 +1405,7 @@ async function renderFYCompare(){
 async function fcCollect(fy){
   const d= fy===curFY? db : fyOpen(fy);
   if(fy!==curFY&&SYNC_ON){ try{ await syncCore(d,fy,syState(fy),{interactive:false}); }catch(e){} }
-  const [inv,bills,payR,payM,exp,cust,items]=await Promise.all([d.inv.toArray(),d.bills.toArray(),d.payR.toArray(),d.payM.toArray(),d.exp.toArray(),d.customers.count(),d.items.count()]);
+  const [inv,bills,payR,payM,exp,cust,items]=await Promise.all([invNet(d),billNet(d),d.payR.toArray(),d.payM.toArray(),d.exp.toArray(),d.customers.count(),d.items.count()]);
   if(d!==db) d.close();
   const ok=inv.filter(r=>r.status!=='Draft'&&r.status!=='Cancelled');
   const mon=Array(12).fill(0), cm={}, im={};
@@ -1403,7 +1415,7 @@ async function fcCollect(fy){
   const sum=(a,f)=>a.reduce((t,r)=>t+fN(f(r)),0);
   const bOk=bills.filter(r=>r.status!=='Cancelled');
   const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,8);
-  return { fy, invCount:ok.length, salesExcl:sum(ok,r=>r.sub), gst:sum(ok,r=>r.taxAmt), sales:sum(ok,r=>r.total),
+  return { fy, invCount:ok.filter(r=>!r.isNote).length, salesExcl:sum(ok,r=>r.sub), gst:sum(ok,r=>r.taxAmt), sales:sum(ok,r=>r.total),
     received:sum(payR,r=>r.amount), purchases:sum(bOk,r=>r.total), paid:sum(payM,r=>r.amount), expenses:sum(exp,r=>r.amount??r.amt),
     customers:cust, items, mon, topCust:top(cm), topItems:top(im) };
 }
@@ -1591,11 +1603,11 @@ async function renderReturnsPage(){
 let _rp={};
 async function rpCompute(){
   xpInit(); const inR=d=>(!xpFrom||(d||'')>=xpFrom)&&(!xpTo||(d||'')<=xpTo);
-  const gd=await gstData(); const tl=gd.lines;
+  const gd=await gstData(); const tl=gd.lines.concat(gd.nl);
   const o={taxable:{base:0,igst:0,cgst:0,sgst:0},nil:0,unreg:{}};
   tl.forEach(l=>{ if(l.rate>0){ const s=splitTax(l.inter,l.tx); o.taxable.base+=l.base; o.taxable.igst+=s.igst; o.taxable.cgst+=s.cgst; o.taxable.sgst+=s.sgst; } else o.nil+=l.base;
     if(!l.gstin&&l.inter&&l.rate>0){ const k=stLabel(l.pos); o.unreg[k]=o.unreg[k]||{base:0,igst:0}; o.unreg[k].base+=l.base; o.unreg[k].igst+=l.tx; } });
-  const [bills,vendors,payM,payR,custs]=await Promise.all([db.bills.toArray(),db.vendors.toArray(),db.payM.toArray(),db.payR.toArray(),db.customers.toArray()]);
+  const [bills,vendors,payM,payR,custs]=await Promise.all([billNet(),db.vendors.toArray(),db.payM.toArray(),db.payR.toArray(),db.customers.toArray()]);
   const vm=Object.fromEntries(vendors.map(x=>[x.id,x])), cm=Object.fromEntries(custs.map(x=>[x.id,x]));
   const coCode=(co.gstin||'').slice(0,2), coSt=(co.state||'').trim().toLowerCase();
   const itc={igst:0,cgst:0,sgst:0,noItc:0,base:0}, pReg=[];
@@ -1621,7 +1633,7 @@ async function rpRun(){
   const noPan=[...new Set(d.tdsP.filter(p=>!(d.vm[p.vendorId]||{}).pan).map(p=>p.vendorName))];
   out.style.color='#1e293b';
   out.innerHTML=
-  card('GSTR-1 — outward supplies',`<div style="margin-bottom:8px">${d.gd.regs.length} invoices (${nB2B} B2B, ${nB2C} B2C) · taxable ${R(o.taxable.base+o.nil)} · tax ${R(o.taxable.igst+o.taxable.cgst+o.taxable.sgst)}</div>
+  card('GSTR-1 — outward supplies',`<div style="margin-bottom:8px">${d.gd.regs.length} invoices (${nB2B} B2B, ${nB2C} B2C)${d.gd.nr.length?', less '+d.gd.nr.length+' credit note(s)':''} · taxable ${R(o.taxable.base+o.nil)} · tax ${R(o.taxable.igst+o.taxable.cgst+o.taxable.sgst)}</div>
     <button class="btn bp" onclick="exportGSTExcel()"><i class="ti ti-file-spreadsheet"></i> Export GSTR-1 Excel</button>
     <span style="font-size:12px;color:#64748b;margin-left:8px">Sheets: B2B, B2C Large, B2C Small, Nil/Exempt, HSN, Rate summary, Docs issued, Invoice register</span>`)+
   card('GSTR-3B — summary for the period',`<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#f1f5f9"><th ${tl}>Particulars</th><th ${th}>Taxable value</th><th ${th}>IGST</th><th ${th}>CGST</th><th ${th}>SGST</th></tr></thead><tbody>
@@ -1632,7 +1644,7 @@ async function rpRun(){
     ${itc.noItc?`<div style="font-size:12px;color:#b45309;margin-top:6px">⚠ ${R(itc.noItc)} GST on bills from vendors without GSTIN is not counted as ITC.</div>`:''}
     <div style="font-size:12px;color:#64748b;margin-top:6px">A negative net amount means excess ITC; the portal adjusts IGST ITC against CGST/SGST. Verify against books before filing.</div>
     <div style="margin-top:8px"><button class="btn bp" onclick="exportGSTR3B()"><i class="ti ti-file-spreadsheet"></i> Export GSTR-3B Excel</button></div>`)+
-  card('GSTR-2A / 2B — purchases and ITC reconciliation',`<div style="margin-bottom:8px">${d.pReg.length} purchase bills in period · ITC available per books ${R(itc.igst+itc.cgst+itc.sgst)}</div>
+  card('GSTR-2A / 2B — purchases and ITC reconciliation',`<div style="margin-bottom:8px">${d.pReg.filter(x=>!x.b.isNote).length} purchase bills in period · ITC available per books ${R(itc.igst+itc.cgst+itc.sgst)}</div>
     <button class="btn" onclick="exportPurchaseRegister()"><i class="ti ti-file-spreadsheet"></i> Purchase register (for 2A/2B matching)</button>
     <label class="btn" style="cursor:pointer;margin-left:6px"><i class="ti ti-upload"></i> Upload GSTR-2B / 2A (JSON or Excel) to reconcile<input type="file" accept=".json,.xlsx,.xls" style="display:none" onchange="rpRecon(this)"></label>
     <div id="rpRecon" style="margin-top:10px"></div>`)+
@@ -1909,13 +1921,14 @@ async function exportTDSReceivable(){
   rpXlsx(`TDS_Receivable_${xpFrom}_to_${xpTo}.xlsx`,{'TDS Receivable (26AS match)':rows});
 }
 async function gstExtra(data){
-  const lines=data.lines, inv=await db.inv.toArray();
+  const lines=data.lines.concat(data.nl), inv=await db.inv.toArray();
   const inR=d=>(!xpFrom||(d||'')>=xpFrom)&&(!xpTo||(d||'')<=xpTo);
   const nilL=lines.filter(l=>l.rate===0), g=(f)=>nilL.filter(f).reduce((t,l)=>t+l.base,0);
   const nil=[['Inter-State supplies to registered persons',l=>l.inter&&l.gstin],['Intra-State supplies to registered persons',l=>!l.inter&&l.gstin],['Inter-State supplies to unregistered persons',l=>l.inter&&!l.gstin],['Intra-State supplies to unregistered persons',l=>!l.inter&&!l.gstin]].map(([k,f])=>rr({'Description':k,'Nil Rated Supplies':g(f),'Exempted (other than nil rated/non GST)':0,'Non-GST Supplies':0}));
   const ps=inv.filter(i=>inR(i.date)).sort((a,b)=>String(a.invNo).localeCompare(String(b.invNo),undefined,{numeric:true}));
   const cancelled=ps.filter(i=>i.status==='Cancelled').length;
   const docs=ps.length?[{'Nature of Document':'Invoices for outward supply','Sr. No. From':ps[0].invNo,'Sr. No. To':ps[ps.length-1].invNo,'Total Number':ps.length,'Cancelled':cancelled,'Net Issued':ps.length-cancelled}]:[];
+  const cn=(await noteAll('cn')).filter(n=>inR(n.date)).sort((a,b)=>String(a.no).localeCompare(String(b.no),undefined,{numeric:true})); if(cn.length){ const x=cn.filter(n=>!noteLive(n)).length; docs.push({'Nature of Document':'Credit Note','Sr. No. From':cn[0].no,'Sr. No. To':cn[cn.length-1].no,'Total Number':cn.length,'Cancelled':x,'Net Issued':cn.length-x}); }
   return {'Nil Exempt':nil,'Docs Issued':docs};
 }
 /* ═══ BANK STATEMENT IMPORT ═══ */
@@ -2160,7 +2173,7 @@ async function plLoad(){
 }
 const plPartyId=d=>d.customerId??d.vendorId;
 const plNo=d=>plIsC()?d.invNo:d.billNo;
-const plPaidOf=p=>plIsC()?fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt)+fN(p.advAdj):fN(p.amount);
+const plPaidOf=p=>plIsC()?fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt)+fN(p.advAdj):fN(p.amount)+fN(p.adjAmt);
 const plDays=(d,due0)=>{ const due=due0||d.dueDate||d.date; if(!due) return 0; return Math.floor((new Date(today())-new Date(due))/86400000); };
 async function plPending(){
   const {docs,pays,parties}=await plLoad(); const pm=Object.fromEntries(parties.map(p=>[p.id,p]));
@@ -2225,6 +2238,7 @@ async function plLedger(){
   const ev=(pid)=>{ const e=[], od=fN((parties.find(x=>x.id===pid)||{}).oldDue); if(od) e.push({date:'',ref:'',part:'Old balance',dr:od,cr:0});
     docs.filter(d=>plPartyId(d)===pid).forEach(d=>e.push({date:d.date||'',ref:plNo(d),part:C?'Invoice':'Bill',dr:fN(d.total),cr:0}));
     pays.filter(p=>p.customerId===pid||p.vendorId===pid).forEach(p=>{ const ref=p.refNo||''; const against=C?(p.invRef||p.soRef):p.billRef;
+      if(p.cnId){ const a=fN(p.amount); e.push(a<0?{date:p.date||'',ref,part:'Refund ('+p.mode+')',dr:-a,cr:0}:{date:p.date||'',ref,part:p.mode+(against?' against '+against:''),dr:0,cr:fN(p.adjAmt)}); return; }
       e.push({date:p.date||'',ref,part:(C?'Receipt':'Payment')+(against?' against '+against:'')+(p.mode?' ('+p.mode+')':'')+(p.txnRef?' · '+p.txnRef:''),dr:0,cr:C?fN(p.amount):fN(p.amount)});
       if(C&&fN(p.tdsAmt)) e.push({date:p.date||'',ref,part:'TDS deducted by customer'+(against?' — '+against:''),dr:0,cr:fN(p.tdsAmt)});
       if(C&&fN(p.adjAmt)) e.push({date:p.date||'',ref,part:'Discount / short settlement'+(against?' — '+against:''),dr:0,cr:fN(p.adjAmt)}); });
@@ -2523,12 +2537,11 @@ function listFilter(inp){
   document.querySelectorAll('#cnt table.lt tbody tr').forEach(tr=>{ const hide=q&&!tr.textContent.replace(/\u2011/g,'-').toLowerCase().includes(q); tr.style.display=hide?'none':''; if(hide){ const c=tr.querySelector('input[type=checkbox]'); if(c) c.checked=false; } });
 }
 function invCatFilter(){ const c=v('inv-f-cat'), t=v('inv-f-typ'), d1=v('inv-f-from'), d2=v('inv-f-to'), q=(document.querySelector('#cnt input[type=search]')||{value:''}).value.trim().toLowerCase();
-  document.querySelectorAll('#cnt table.lt tbody tr').forEach(tr=>{ const dt=tr.dataset.date||''; const hide=(c&&tr.dataset.cat!==c)||(t&&tr.dataset.typ!==t)||(d1&&dt<d1)||(d2&&dt>d2)||(q&&!tr.textContent.replace(/\u2011/g,'-').toLowerCase().includes(q)); tr.style.display=hide?'none':''; if(hide){ const k=tr.querySelector('input[type=checkbox]'); if(k) k.checked=false; } }); const n=[...document.querySelectorAll('#cnt table.lt tbody tr')].filter(tr=>tr.style.display!=='none').length; const e=document.getElementById('inv-f-cnt'); if(e) e.textContent=n+' shown'; }
+  IL.view=IL.all.filter(x=>{ const dt=x.r.date||''; return !((c&&x.cat!==c)||(t&&x.typ!==t)||(d1&&dt<d1)||(d2&&dt>d2)||(q&&!invText(x).includes(q))); }); invDraw();
+  const e=document.getElementById('inv-f-cnt'); if(e) e.textContent=IL.view.length+' shown'; }
 function invDateClear(){ sv('inv-f-from',''); sv('inv-f-to',''); invCatFilter(); }
-async function invExportVisible(){ const ids=[...document.querySelectorAll('#cnt table.lt tbody tr')].filter(tr=>tr.style.display!=='none').map(tr=>parseInt(tr.querySelector('.inv-chk')?.dataset.id)).filter(Boolean);
-  if(!ids.length){ toast('No invoices shown','error'); return; } const rows=[];
-  for(const id of ids){ const i=await db.inv.get(id); if(!i) continue; const cl=await invClass(i); const paid=await getInvoicePaidAmount(id);
-    rows.push(rr({'Invoice No':i.invNo,'Date':dpDMY(i.date),'Customer':i.custName||'','GSTIN':cl.gstin,'Category':cl.cat,'Type':cl.typ,'Taxable value':fN(i.sub),'GST':fN(i.taxAmt),'Total':fN(i.total),'Paid':paid,'Balance':Math.max(0,fN(i.total)-paid),'Status':i.status||''})); }
+async function invExportVisible(){ if(!IL.view.length){ toast('No invoices shown','error'); return; }
+  const rows=IL.view.map(({r:i,paid,due,cat,typ,gstin})=>rr({'Invoice No':i.invNo,'Date':dpDMY(i.date),'Customer':i.custName||'','GSTIN':gstin,'Category':cat,'Type':typ,'Taxable value':fN(i.sub),'GST':fN(i.taxAmt),'Total':fN(i.total),'Paid':paid,'Balance':due,'Status':i.status||''}));
   rpXlsx('Invoices_'+(v('inv-f-cat')||'All').replace(/[^A-Za-z]+/g,'_')+'_'+(v('inv-f-typ')||'B2B_B2C')+'.xlsx',{Invoices:rows}); }
 const visChk=cls=>[...document.querySelectorAll('.'+cls)].filter(c=>{ const tr=c.closest('tr'); return tr.style.display!=='none'&&!tr.classList.contains('q-hide'); });
 async function cvLedger(id){
@@ -2579,16 +2592,16 @@ async function cvData(c){
 /* ══ Item detail page (Zoho-style) ══ */
 let IV={id:0,tab:'overview',type:'inv',status:''};
 const IV_TYPES=[['qt','Quotes'],['so','Sales Orders'],['inv','Invoices'],['dc','Delivery Challans'],['po','Purchase Orders'],['grn','Goods Received'],['bills','Bills']];
-const IV_TYPES_P=[['all','All'],['po','Purchase Order'],['bills','Bill'],['grn','GRN'],['conv','Processing / Packing']];
-const IV_TYPES_S=[['all','All'],['conv','Processing / Packing'],['qt','Quotation'],['so','Sales Order'],['inv','Invoice'],['dc','DC']];
+const IV_TYPES_P=[['all','All'],['po','Purchase Order'],['bills','Bill'],['dn','Debit Note'],['grn','GRN'],['conv','Processing / Packing']];
+const IV_TYPES_S=[['all','All'],['conv','Processing / Packing'],['qt','Quotation'],['so','Sales Order'],['inv','Invoice'],['cn','Credit Note'],['dc','DC']];
 const ivTypesFor=it=>itKind(it)==='raw'?IV_TYPES_P:IV_TYPES_S;
-const IV_NOF={qt:'qtNo',so:'soNo',inv:'invNo',dc:'dcNo',po:'poNo',grn:'grnNo',bills:'billNo'};
+const IV_NOF={cn:'invNo',dn:'billNo',qt:'qtNo',so:'soNo',inv:'invNo',dc:'dcNo',po:'poNo',grn:'grnNo',bills:'billNo'};
 async function ivTxns(it,type){
   if(type==='all'){ const L=ivTypesFor(it).filter(t=>t[0]!=='all'); const parts=await Promise.all(L.map(async([k,l])=>(await ivTxns(it,k)).map(r=>({...r,tl:l})))); return parts.flat().sort((a,b)=>b.date.localeCompare(a.date)); }
   if(type==='conv'){ const A=(await db.adj.where('itemId').equals(it.id).toArray()).filter(a=>a.adjType==='Conversion');
     return A.map(a=>{ const q=Math.abs(fN(a.qty)), inn=a.role==='in', rate=inn?(fN(a.unitCost)||(q?fN(a.inCost)/q:0)):fN(a.price);
       return {date:a.date||'',no:a.convNo||'',party:inn?'Used in processing / packing':a.role==='main'?'Produced — main product':'Produced — by-product',qty:q,unit:it.unit||'',rate,total:q*rate,status:inn?'Used':'Produced',id:a.id}; }).sort((a,b)=>b.date.localeCompare(a.date)); }
-  const recs=await db[type].toArray(), nm=(it.name||'').trim().toLowerCase(), out=[];
+  const recs=['cn','dn'].includes(type)?await noteNeg(type):await db[type].toArray(), nm=(it.name||'').trim().toLowerCase(), out=[];
   recs.forEach(r=>(r.rows||r.items||[]).forEach(x=>{ if(x.isShipping) return; const hit=(x.itemId&&x.itemId===it.id)||(!x.itemId&&(x.desc||x.name||'').trim().toLowerCase()===nm); if(!hit) return;
     const q=fN(x.qty!=null?x.qty:x.received), rate=fN(x.rate), tx=fN(x.tax), base=(x.baseAmt!=null&&x.baseAmt!=='')?fN(x.baseAmt):q*rate; const amt=x.amt!=null&&x.amt!==''?fN(x.amt):base*(1+tx/100);
     out.push({date:r.date||'',no:r[IV_NOF[type]]||'',party:r.custName||r.vendorName||'',qty:q,unit:x.unit||it.unit||'',rate,total:amt,status:r.status||'',id:r.id}); }));
@@ -2609,7 +2622,7 @@ async function ivRun(){
   const out=document.getElementById('ivOut'); if(!out) return; const it=await db.items.get(IV.id); if(!it) return;
   const th='style="padding:7px 8px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap"', td='style="padding:6px 8px;border-bottom:1px solid #f1f5f9"';
   if(IV.tab==='overview'){
-    const inv=await ivTxns(it,'inv'); const live=inv.filter(x=>!['Cancelled','Draft'].includes(x.status)); const sQ=live.reduce((a,x)=>a+x.qty,0), sA=live.reduce((a,x)=>a+x.total,0), pur=(await ivTxns(it,'bills')).reduce((a,x)=>a+x.qty,0);
+    const inv=await ivTxns(it,'inv'); const live=inv.filter(x=>!['Cancelled','Draft'].includes(x.status)).concat(await ivTxns(it,'cn')); const sQ=live.reduce((a,x)=>a+x.qty,0), sA=live.reduce((a,x)=>a+x.total,0), pur=(await ivTxns(it,'bills')).reduce((a,x)=>a+x.qty,0);
     const kv=(k,v)=>`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13px"><span style="color:var(--t2)">${k}</span><b>${v}</b></div>`;
     if(itKind(it)==='raw'){ const used=(await db.adj.where('itemId').equals(it.id).toArray()).filter(a=>a.adjType==='Conversion'&&a.role==='in').reduce((t,a)=>t-fN(a.qty),0), U=esc(it.unit||'Nos'), opt=v=>fN(v)?fmt(v):'—';
       out.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px"><div>${kv('Unit',U)}${kv('HSN / SAC',esc(it.hsn||'—'))}${kv('Purchase price',fmt(it.purchasePrice??it.costPrice))}${kv('Shipping cost / unit',opt(it.shipCost))}${kv('Local transport / unit',opt(it.transCost))}${kv('Packing cost / unit',opt(it.packCost))}${kv('Total cost price',fmt(it.costPrice))}${it.descr?kv('Description',esc(it.descr)):''}</div>
@@ -2724,7 +2737,7 @@ async function cvTrans(c){
   const [invs,pays,sos,dcs,qts]=await Promise.all([db.inv.where('customerId').equals(c.id).toArray(),db.payR.where('customerId').equals(c.id).toArray(),db.so.where('customerId').equals(c.id).toArray(),db.dc.where('customerId').equals(c.id).toArray(),db.qt.where('customerId').equals(c.id).toArray()]);
   const th='style="padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap;font-size:12px;color:#64748b"', td='style="padding:6px 8px;border-bottom:1px solid #f1f5f9;font-size:13px"';
   const srt=a=>[...a].sort((x,y)=>(y.date||'').localeCompare(x.date||'')||(y.id||0)-(x.id||0));
-  const grp={}; pays.forEach(p=>{ const k=p.refNo||('id'+p.id); const g=grp[k]=grp[k]||{refNo:p.refNo,date:p.date,mode:p.mode,amount:0,tds:0,inv:[],id:p.id}; g.amount+=fN(p.amount); g.tds+=fN(p.tdsAmt); if(p.invRef) g.inv.push(p.invRef); });
+  const grp={}; pays.forEach(p=>{ const k=p.refNo||('id'+p.id); const g=grp[k]=grp[k]||{refNo:p.refNo,date:p.date,mode:p.mode,amount:0,tds:0,inv:[],id:p.id}; g.amount+=fN(p.amount)+(p.cnId?fN(p.adjAmt):0); g.tds+=fN(p.tdsAmt); if(p.invRef) g.inv.push(p.invRef); });
   const defs=[['inv','Invoices',srt(invs),r=>[dpDMY(r.date),`<b>${esc(r.invNo)}</b>`,dpDMY(r.dueDate),fmt(r.total),r.status],['Date','Invoice#','Due date','Amount','Status']],
     ['pay','Customer Payments',srt(Object.values(grp)),r=>[dpDMY(r.date),`<b>${esc(r.refNo||'')}</b>`,esc(r.mode||''),esc([...new Set(r.inv)].join(', ')),fmt(r.amount)+(r.tds?' <span style="color:#64748b;font-size:11px">+TDS '+fmt(r.tds)+'</span>':'')],['Date','Payment#','Mode','Invoices','Amount']],
     ['so','Sales Orders',srt(sos),r=>[dpDMY(r.date),`<b>${esc(r.soNo||'')}</b>`,'',fmt(r.total),r.status],['Date','Order#','','Amount','Status']],
@@ -3115,8 +3128,8 @@ async function gstData(){
   const [invs,custs,items] = await Promise.all([db.inv.toArray(), db.customers.toArray(), db.items.toArray()]);
   const cm=Object.fromEntries(custs.map(c=>[c.id,c])), im=Object.fromEntries(items.map(i=>[i.id,i]));
   const coSt=(co.state||'Tamil Nadu').trim().toLowerCase();
-  const lines=[], regs=[];
-  invs.filter(i=>!['Cancelled','Draft'].includes(i.status) && (!xpFrom||(i.date||'')>=xpFrom) && (!xpTo||(i.date||'')<=xpTo))
+  const lines=[], regs=[], nl=[], nr=[];
+  invs.concat(await noteNeg('cn')).filter(i=>!['Cancelled','Draft'].includes(i.status) && (!xpFrom||(i.date||'')>=xpFrom) && (!xpTo||(i.date||'')<=xpTo))
     .sort((a,b)=>(a.date||'').localeCompare(b.date||'')||String(a.invNo).localeCompare(String(b.invNo),undefined,{numeric:true}))
     .forEach(inv=>{
       const c=cm[inv.customerId]||inv.custData||{};
@@ -3131,38 +3144,39 @@ async function gstData(){
         const gross=q*rt;
         const base=(r.baseAmt!=null&&r.baseAmt!=='')?fN(r.baseAmt):(mode==='incl'&&t>0?gross/(1+t/100):gross);
         const tx=base*t/100, it=im[r.itemId]||{};
-        lines.push({inv,c,gstin,pos,inter,rate:t,base,tx,qty:q,hsn:r.hsn||it.hsn||'',desc:r.desc||it.name||'',unit:it.unit||'Nos'});
+        (inv.isNote?nl:lines).push({inv,c,gstin,pos,inter,rate:t,base,tx,qty:q,hsn:r.hsn||it.hsn||'',desc:r.desc||it.name||'',unit:it.unit||'Nos'});
         taxable+=base; tax+=tx; { const o=rts.get(t)||{rate:t,taxable:0,tax:0}; o.taxable+=base; o.tax+=tx; rts.set(t,o); }
       });
       const byRate=[...rts.values()].sort((x,y)=>y.rate-x.rate);
-      regs.push({inv,c,gstin,pos,inter,taxable,tax,byRate,total:fN(inv.total)||(taxable+tax)});
+      (inv.isNote?nr:regs).push({inv,c,gstin,pos,inter,taxable,tax,byRate,total:fN(inv.total)||(taxable+tax)});
     });
-  return {lines,regs};
+  return {lines,regs,nl,nr};   // nl / nr: credit notes, as minus amounts
 }
 const splitTax = (inter,tx)=>({igst:inter?tx:0, cgst:inter?0:tx/2, sgst:inter?0:tx/2});
 function groupSum(rows, keyFn, init, addFn){ const m=new Map(); rows.forEach(r=>{ const k=keyFn(r); if(!m.has(k)) m.set(k,init(r)); addFn(m.get(k),r); }); return [...m.values()]; }
 
-function gstSheets({lines,regs}){
+function gstSheets({lines,regs,nl=[],nr=[]}){
+  const net=lines.concat(nl), big=l=>fN(l.inv.total)>gstBig(l.inv.date), NS=gstNoteSheets(nl);
   const taxCols = (o,inter,tx)=>{ const s=splitTax(inter,tx); o['Integrated Tax']=(o['Integrated Tax']||0)+s.igst; o['Central Tax']=(o['Central Tax']||0)+s.cgst; o['State/UT Tax']=(o['State/UT Tax']||0)+s.sgst; };
   const fin = arr => arr.map(o=>{ const r={}; for(const k in o) r[k]=typeof o[k]==='number'?r2(o[k]):o[k]; return r; });
   const b2bLines=lines.filter(l=>l.gstin);
   const b2b=groupSum(b2bLines,l=>l.inv.id+'|'+l.rate,l=>({'GSTIN/UIN of Recipient':l.gstin,'Receiver Name':l.c.name||l.inv.custName||'','Invoice Number':l.inv.invNo,'Invoice Date':l.inv.date,'Invoice Value':fN(l.inv.total),'Place Of Supply':stLabel(l.pos),'Reverse Charge':'N','Invoice Type':'Regular','Rate %':l.rate,'Taxable Value':0,'Integrated Tax':0,'Central Tax':0,'State/UT Tax':0,'Cess':0}),(o,l)=>{o['Taxable Value']+=l.base; taxCols(o,l.inter,l.tx);});
-  const b2cl=groupSum(lines.filter(l=>!l.gstin&&l.inter&&fN(l.inv.total)>250000),l=>l.inv.id+'|'+l.rate,l=>({'Invoice Number':l.inv.invNo,'Invoice Date':l.inv.date,'Invoice Value':fN(l.inv.total),'Place Of Supply':stLabel(l.pos),'Rate %':l.rate,'Taxable Value':0,'Integrated Tax':0,'Cess':0}),(o,l)=>{o['Taxable Value']+=l.base;o['Integrated Tax']+=l.tx;});
-  const b2cs=groupSum(lines.filter(l=>!l.gstin&&!(l.inter&&fN(l.inv.total)>250000)),l=>l.pos+'|'+l.rate,l=>({'Type':'OE','Place Of Supply':stLabel(l.pos),'Rate %':l.rate,'Taxable Value':0,'Integrated Tax':0,'Central Tax':0,'State/UT Tax':0,'Cess':0}),(o,l)=>{o['Taxable Value']+=l.base; taxCols(o,l.inter,l.tx);});
-  const hsn=groupSum(lines,l=>(l.hsn||'NA')+'|'+l.unit+'|'+l.rate,l=>({'HSN':l.hsn||'NA','Description':l.desc,'UQC':l.unit,'Total Quantity':0,'Rate %':l.rate,'Total Value':0,'Taxable Value':0,'Integrated Tax':0,'Central Tax':0,'State/UT Tax':0}),(o,l)=>{o['Total Quantity']+=l.qty;o['Taxable Value']+=l.base;o['Total Value']+=l.base+l.tx;taxCols(o,l.inter,l.tx);});
-  const rate=groupSum(lines,l=>l.rate,l=>({'Rate %':l.rate,'Taxable Value':0,'Integrated Tax':0,'Central Tax':0,'State/UT Tax':0,'Total Tax':0}),(o,l)=>{o['Taxable Value']+=l.base;o['Total Tax']+=l.tx;taxCols(o,l.inter,l.tx);}).sort((a,b)=>a['Rate %']-b['Rate %']);
+  const b2cl=groupSum(lines.filter(l=>!l.gstin&&l.inter&&big(l)),l=>l.inv.id+'|'+l.rate,l=>({'Invoice Number':l.inv.invNo,'Invoice Date':l.inv.date,'Invoice Value':fN(l.inv.total),'Place Of Supply':stLabel(l.pos),'Rate %':l.rate,'Taxable Value':0,'Integrated Tax':0,'Cess':0}),(o,l)=>{o['Taxable Value']+=l.base;o['Integrated Tax']+=l.tx;});
+  const b2cs=groupSum(lines.filter(l=>!l.gstin&&!(l.inter&&big(l))).concat(nl.filter(l=>!l.gstin&&!gstNoteBig(l))),l=>l.pos+'|'+l.rate,l=>({'Type':'OE','Place Of Supply':stLabel(l.pos),'Rate %':l.rate,'Taxable Value':0,'Integrated Tax':0,'Central Tax':0,'State/UT Tax':0,'Cess':0}),(o,l)=>{o['Taxable Value']+=l.base; taxCols(o,l.inter,l.tx);});
+  const hsn=groupSum(net,l=>(l.hsn||'NA')+'|'+l.unit+'|'+l.rate,l=>({'HSN':l.hsn||'NA','Description':l.desc,'UQC':l.unit,'Total Quantity':0,'Rate %':l.rate,'Total Value':0,'Taxable Value':0,'Integrated Tax':0,'Central Tax':0,'State/UT Tax':0}),(o,l)=>{o['Total Quantity']+=l.qty;o['Taxable Value']+=l.base;o['Total Value']+=l.base+l.tx;taxCols(o,l.inter,l.tx);});
+  const rate=groupSum(net,l=>l.rate,l=>({'Rate %':l.rate,'Taxable Value':0,'Integrated Tax':0,'Central Tax':0,'State/UT Tax':0,'Total Tax':0}),(o,l)=>{o['Taxable Value']+=l.base;o['Total Tax']+=l.tx;taxCols(o,l.inter,l.tx);}).sort((a,b)=>a['Rate %']-b['Rate %']);
   /* Invoice Register — column order for the GSTR-1 working sheet: S.No, Name, GSTIN ("CASH SALES" when none — export only), Invoice No., date, POS, value, rate, taxable, IGST, CGST, SGST, CESS, total */
   const reg=regs.flatMap(g=>{const base={'Name of Recipient':g.c.name||g.inv.custName||'','GSTIN/UIN of Recipient':g.gstin||'CASH SALES','Invoice No.':g.inv.invNo,'Invoice date':dpDMY(g.inv.date),'PLACE OF SUPPLY':String(stLabel(g.pos)||'').replace(/^\d+\s*-\s*/,'').toUpperCase()};
     const row=(rate,tv,tx,val)=>{const s=splitTax(g.inter,tx);return {...base,'Invoice Value':val,'GST Rate %':rate,'Taxable Value':tv,'IGST':s.igst,'CGST':s.cgst,'SGST':s.sgst,'CESS':0,'Total Tax + Cess':tx};};
     if(g.byRate.length<=1) return [row(g.byRate[0]?g.byRate[0].rate:0,g.taxable,g.tax,g.total)];
     return g.byRate.map(b=>row(b.rate,b.taxable,b.tax,b.taxable+b.tax));}).map((r,i)=>({'S.No':i+1,...r}));
-  return {'B2B':fin(b2b),'B2C Large':fin(b2cl),'B2C Small':fin(b2cs),'HSN Summary':fin(hsn),'Rate Summary':fin(rate),'Invoice Register':fin(reg)};
+  return {'B2B':fin(b2b),'B2C Large':fin(b2cl),'B2C Small':fin(b2cs),...(nr.length?NS:{}),'HSN Summary':fin(hsn),'Rate Summary':fin(rate),'Invoice Register':fin(reg)};
 }
 
 async function exportGSTExcel(){
   if(!needXLSX()) return;
   const data=await gstData();
-  if(!data.regs.length){ toast('No invoices in this period','error'); return; }
+  if(!data.regs.length&&!data.nr.length){ toast('No invoices in this period','error'); return; }
   const sheets=gstSheets(data), wb=XLSX.utils.book_new(); Object.assign(sheets,await gstExtra(data));
   Object.entries(sheets).forEach(([name,rows])=>{
     const ws=rows.length?XLSX.utils.json_to_sheet(rows):XLSX.utils.aoa_to_sheet([['No data']]);
@@ -3188,7 +3202,7 @@ function openPrintWindow(title, body){
 }
 async function exportGSTPDF(){
   const data=await gstData();
-  if(!data.regs.length){ toast('No invoices in this period','error'); return; }
+  if(!data.regs.length&&!data.nr.length){ toast('No invoices in this period','error'); return; }
   const sheets=gstSheets(data);
   const tbl=rows=>{ if(!rows.length) return '<p>No data</p>'; const h=Object.keys(rows[0]);
     const isNum=k=>typeof rows[0][k]==='number';
@@ -3199,8 +3213,9 @@ async function exportGSTPDF(){
      <div style="margin:6px 0"><b>${data.regs.length}</b> invoices &nbsp;|&nbsp; Taxable: <b>${fmt(sum.t)}</b> &nbsp;|&nbsp; Tax: <b>${fmt(sum.x)}</b> &nbsp;|&nbsp; Invoice value: <b>${fmt(sum.v)}</b></div>
      <h3>Rate-wise summary</h3>${tbl(sheets['Rate Summary'])}
      <h3>B2B invoices</h3>${tbl(sheets['B2B'])}
-     <h3>B2C Large (inter-state above ₹2.5 lakh)</h3>${tbl(sheets['B2C Large'])}
+     <h3>B2C Large (inter-state above ₹1 lakh; ₹2.5 lakh before August 2024)</h3>${tbl(sheets['B2C Large'])}
      <h3>B2C Small</h3>${tbl(sheets['B2C Small'])}
+     ${data.nr.length?`<h3>Credit notes to registered customers (CDNR)</h3>${tbl(sheets['CDNR'])}<h3>Credit notes on large B2C invoices (CDNUR)</h3>${tbl(sheets['CDNUR'])}<p>Small B2C, HSN and rate totals on this page are after credit notes. The invoice totals at the top are before them.</p>`:''}
      <h3>HSN summary</h3>${tbl(sheets['HSN Summary'])}
      <h3>Invoice register</h3>${tbl(sheets['Invoice Register'])}`);
 }
@@ -3218,6 +3233,7 @@ async function exportAllExcel(){
     recs.forEach(rec=>{ if(Array.isArray(rec.rows)) rec.rows.forEach(r=>lines.push({Document:rec.invNo||rec.billNo||rec.poNo||rec.qtNo||rec.soNo||rec.dcNo||rec.grnNo||rec.id, Date:rec.date||'', Party:rec.custName||rec.vendorName||'', ...flat(r)})); });
     if(lines.length) XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(lines),(label+' Lines').slice(0,31));
   }
+  for(const k of ['cn','dn']){ const L=await noteAll(k); if(!L.length) continue; total+=L.length; XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(L.map(flat)),NOTE_K[k].names); XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(L.flatMap(n=>n.rows.map(r=>({Document:n.no,Date:n.date,Party:n.custName||n.vendorName||'',...flat(r)})))),NOTE_K[k].names+' Lines'); }
   if(!total){ toast('No data to export','error'); return; }
   XLSX.writeFile(wb,'KanakkuPillai_AllData_'+today()+'.xlsx');
   toast('Exported '+total+' records');
@@ -3681,7 +3697,7 @@ async function impRun(){
 /* ══ Item-wise sales report ══ */
 const IS={from:'',to:'',cust:'',q:'',tag:'',group:'item',detail:false,loaded:false};
 async function isRows(){ const _all=await db.items.toArray(), items=Object.fromEntries(_all.map(i=>[i.id,i])), byName=Object.fromEntries(_all.map(i=>[String(i.name||'').trim().toLowerCase(),i])); const out=[];
-  const invs=(await db.inv.toArray()).filter(i=>!['Cancelled','Draft'].includes(i.status));
+  const invs=(await invNet()).filter(i=>!['Cancelled','Draft'].includes(i.status));
   for(const inv of invs){ if(IS.from&&(inv.date||'')<IS.from) continue; if(IS.to&&(inv.date||'')>IS.to) continue; if(IS.cust&&String(inv.customerId)!==String(IS.cust)) continue;
     for(const r of (inv.rows||[])){ const q=fN(r.qty), t=fN(r.tax); if(!r.desc&&!r.itemId&&!q) continue; if(r.isShipping||r.isCharge) continue;
       const it=items[r.itemId]||byName[String(r.desc||'').trim().toLowerCase()]||{}; const name=(it.name||r.desc||'—').trim(); if(IS.q&&!name.toLowerCase().includes(IS.q.toLowerCase())) continue;
@@ -4175,7 +4191,7 @@ async function rpShow(d,fname){
     try{
       await db.transaction('rw',pick.map(n=>db.table(n)),async()=>{
         for(const n of pick){ const t=db.table(n), pk=t.schema.primKey.keyPath, auto=t.schema.primKey.auto; const cur=await t.toArray(); const byId=new Map(cur.map(r=>[r[pk],r])); const sig=new Set(cur.map(r=>{ const c={...r}; delete c[pk]; return JSON.stringify(c); }));
-          let a=0; for(const r of d.tables[n]){ const k=r[pk], ex=byId.get(k); const c={...r}; delete c[pk]; const s=JSON.stringify(c);
+          let a=0; for(const r of d.tables[n]){ if(r.cnId) continue; const k=r[pk], ex=byId.get(k); const c={...r}; delete c[pk]; const s=JSON.stringify(c);
             if(ex===undefined){ if(sig.has(s)) continue; await t.put(r); a++; }
             else if(JSON.stringify(ex)===JSON.stringify(r)) continue;
             else if(auto&&!sig.has(s)){ await t.add(c); a++; } }
@@ -4190,7 +4206,7 @@ async function backupJSON(){
   const data={app:'KanakkuPillai',co:curCo,coName:window._coName||'',at:new Date().toISOString(),tables:{}};
   for(const t of db.tables) data.tables[t.name]=await t.toArray();
   downloadBlob(new Blob([JSON.stringify(data)],{type:'application/json'}),'KanakkuPillai_'+(coPre?curCo+'_':'')+'FY'+curFY+'_Backup_'+today()+'.json');
-  toast('Backup downloaded');
+  bkPut({man:Date.now()}); toast('Backup downloaded');
 }
 async function restoreJSON(inp){
   const f=inp.files[0]; if(!f) return;
@@ -4237,16 +4253,19 @@ function lcUpdate(){
     const all=cnt.querySelector('[id$="-chk-all"]'), lab=all&&all.closest('label'), qb=document.getElementById('qs-in');
     if(lab) lab.after(el); else if(qb) qb.parentNode.after(el); else { const w=tbl.closest('.lt-wrap')||tbl; const d=document.createElement('div'); d.style.cssText='margin:0 0 8px'; d.appendChild(el); w.parentNode.insertBefore(d,w); } }
   const qc=document.getElementById('qs-cnt'); if(qc) qc.style.display='none';
-  el.innerHTML=(vis.length<rows.length?'Showing <b>'+vis.length+'</b> of <b>'+rows.length+'</b>':'Total <b>'+rows.length+'</b>')
+  const il=invBody()===tbl.tBodies[0], nv=il?IL.view.length:vis.length, nt=il?IL.all.length:rows.length;   // the invoice list draws only part of its rows
+  el.innerHTML=(nv<nt?'Showing <b>'+nv+'</b> of <b>'+nt+'</b>':'Total <b>'+nt+'</b>')
     +(hasChk?' <span style="color:#cbd5e1">|</span> <span style="color:'+(sel?'#1d4ed8':'#94a3b8')+'">Selected <b>'+sel+'</b></span>':'');
 }
 ['change','input','click'].forEach(ev=>document.addEventListener(ev,()=>setTimeout(lcUpdate,40)));
+let RENDER_N=0;
 async function render() {
   renderSidebar(); renderTopbar();
   const cnt = document.getElementById('cnt');
   cnt.innerHTML = '<div class="loading"><i class="ti ti-loader-2"></i> Loading...</div>';
   try {
-    cnt.innerHTML = await getPageHTML();
+    const my=++RENDER_N, html = await getPageHTML(); if(my!==RENDER_N) return;   // another page was opened meanwhile
+    cnt.innerHTML = html;
     if(cur.mode!=='form') listSearchEnsure();
     lcUpdate();
   } catch(e) {
@@ -4297,7 +4316,7 @@ function dbTopHtml(kind){
   const o=dbTopEff(DB_TOP[kind]), [a,b]=dbRange(o), inv=DB_INVS.filter(i=>(i.date||'')>=a&&(i.date||'')<=b); let list, rows;
   if(kind==='prod'){ const m={}; inv.forEach(i=>(i.rows||[]).forEach(r=>{ if(r.isShipping||r.isCharge) return; const k=rowItemName(r); if(!k) return; const t=fN(r.tax), base=(r.baseAmt!=null&&r.baseAmt!=='')?fN(r.baseAmt):fN(r.qty)*fN(r.rate); const x=m[k]=m[k]||{q:0,a:0,u:r.unit||''}; x.q+=fN(r.qty); x.a+=base*(1+t/100); }));
     rows=Object.entries(m).sort((x,y)=>y[1].a-x[1].a).slice(0,10).map(([k,x])=>[k,x.a,x]); list=dbRankBars(rows,(v,x)=>fmt(v)+' <span style="font-weight:400;color:var(--t3)">· '+fN(r2(x.q))+' '+esc(x.u)+'</span>'); }
-  else { const m={}; inv.forEach(i=>{ const k=i.custName||'—'; const x=m[k]=m[k]||{a:0,n:0}; x.a+=fN(i.total); x.n++; });
+  else { const m={}; inv.forEach(i=>{ const k=i.custName||'—'; const x=m[k]=m[k]||{a:0,n:0}; x.a+=fN(i.total); if(!i.isNote) x.n++; });
     rows=Object.entries(m).sort((x,y)=>y[1].a-x[1].a).slice(0,10).map(([k,x])=>[k,x.a,x]); list=dbRankBars(rows,(v,x)=>fmt(v)+' <span style="font-weight:400;color:var(--t3)">· '+x.n+' inv</span>'); }
   const btn=(p,l)=>`<button type="button" class="btn btn-sm ${o.p===p?'bp':'btn-outline'}" onclick="dbTopSet('${kind}','${p}')">${l}</button>`;
   const dt=(k)=>`<input type="date" value="${esc(o[k])}" onchange="dbTopDate('${kind}','${k}',this.value)" style="width:auto;flex:0 0 auto;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px">`;
@@ -4367,23 +4386,23 @@ function dbInvBlock(items,grns,adjs,td,barList,sv){
 async function renderDashboard() {
   const [invs, bills2, payR, payM2, items2, pos, exps, custs] = await Promise.all([db.inv.toArray(), db.bills.toArray(), db.payR.toArray(), db.payM.toArray(), db.items.toArray(), db.po.toArray(), db.exp.toArray(), db.customers.toArray()]);
   const [grnsD,adjsD]=await Promise.all([db.grn.toArray(),db.adj.toArray()]);
-  const td=today(), good=invs.filter(i=>!['Cancelled','Draft'].includes(i.status)), gb=bills2.filter(b=>b.status!=='Cancelled');
+  const td=today(), good=invs.filter(i=>!['Cancelled','Draft'].includes(i.status)), gb=bills2.filter(b=>b.status!=='Cancelled'), goodN=good.concat(await noteNeg('cn')), gbN=gb.concat(await noteNeg('dn'));
   const sv=(()=>{ const d=new Date(td+'T00:00:00'), back=(d.getDay()+6)%7, w=new Date(d); w.setDate(d.getDate()-back); const ws=w.getFullYear()+'-'+String(w.getMonth()+1).padStart(2,'0')+'-'+String(w.getDate()).padStart(2,'0'), ms=td.slice(0,7);
-    const sum=f=>{ const a=good.filter(f); return [a.reduce((t,i)=>t+fN(i.total),0),a.length]; }; const [day,nDay]=sum(i=>i.date===td), [week,nWeek]=sum(i=>i.date>=ws&&i.date<=td), [month,nMonth]=sum(i=>(i.date||'').slice(0,7)===ms), [total,nTotal]=sum(()=>true); return {day,nDay,week,nWeek,month,nMonth,total,nTotal}; })();
+    const sum=f=>{ const a=goodN.filter(f); return [a.reduce((t,i)=>t+fN(i.total),0),a.filter(i=>!i.isNote).length]; }; const [day,nDay]=sum(i=>i.date===td), [week,nWeek]=sum(i=>i.date>=ws&&i.date<=td), [month,nMonth]=sum(i=>(i.date||'').slice(0,7)===ms), [total,nTotal]=sum(()=>true); return {day,nDay,week,nWeek,month,nMonth,total,nTotal}; })();
   const paidI={}; payR.forEach(p=>{ if(p.invoiceId) paidI[p.invoiceId]=(paidI[p.invoiceId]||0)+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt)+fN(p.advAdj); });
-  const paidB={}; payM2.forEach(p=>{ if(p.billId) paidB[p.billId]=(paidB[p.billId]||0)+fN(p.amount)+fN(p.tdsAmt); });
+  const paidB={}; payM2.forEach(p=>{ if(p.billId) paidB[p.billId]=(paidB[p.billId]||0)+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt); });
   const rBy={}, pBy={};
   let rCur=0,rOver=0,rN=0; good.forEach(i=>{ const b=fN(i.total)-(paidI[i.id]||0); if(b>0.005){ rN++; { const k=i.customerId?'c'+i.customerId:'n'+(i.custName||'—'), x=rBy[k]=rBy[k]||{n:i.custName||'—',id:i.customerId,a:0,o:0,c:0}; x.a+=b; x.c++; if((i.dueDate||i.date||'')<td) x.o+=b; } if((i.dueDate||i.date||'')<td) rOver+=b; else rCur+=b; } });
   let pCur=0,pOver=0,pN=0; gb.forEach(b0=>{ const b=fN(b0.total)-(paidB[b0.id]||0); if(b>0.005){ pN++; { const k=b0.vendorId?'v'+b0.vendorId:'n'+(b0.vendorName||'—'), x=pBy[k]=pBy[k]||{n:b0.vendorName||'—',id:b0.vendorId,a:0,o:0,c:0}; x.a+=b; x.c++; if((b0.dueDate||b0.date||'')<td) x.o+=b; } if((b0.dueDate||b0.date||'')<td) pOver+=b; else pCur+=b; } });
   let credit=0; for(const cid of [...new Set(payR.map(p=>p.customerId).filter(Boolean))]) credit+=await prAdvAvail(cid,null);
   const totalSales=good.reduce((s,i)=>s+fN(i.total),0), totalStockVal=items2.reduce((s,i)=>s+fN(i.stock)*fN(i.costPrice),0);
   const lowStock=items2.filter(i=>fN(i.stock)<=fN(i.minStock||0)&&fN(i.minStock||0)>0), recentInv=[...invs].sort((a,b)=>b.id-a.id).slice(0,5), openPO=pos.filter(p=>p.status!=='Received'&&p.status!=='Cancelled').length;
-  const M=k=>(k||'').slice(0,7); const months=dbMonths([...good.map(i=>M(i.date)),...payR.map(p=>M(p.date)),...gb.map(b=>M(b.date)),...payM2.map(p=>M(p.date)),...exps.map(e=>M(e.date))]);
+  const M=k=>(k||'').slice(0,7); const months=dbMonths([...goodN.map(i=>M(i.date)),...payR.map(p=>M(p.date)),...gbN.map(b=>M(b.date)),...payM2.map(p=>M(p.date)),...exps.map(e=>M(e.date))]);
   const by=(arr,dk,vk)=>months.map(m=>arr.filter(x=>M(x[dk])===m).reduce((t,x)=>t+(typeof vk==='function'?vk(x):fN(x[vk])),0));
   const incoming=by(payR,'date','amount'), outgoing=months.map((m,i)=>by(payM2,'date','amount')[i]+by(exps,'date','amount')[i]);
   let run=0; const cum=months.map((m,i)=>(run+=incoming[i]-outgoing[i])); const tin=incoming.reduce((a,b)=>a+b,0), tout=outgoing.reduce((a,b)=>a+b,0);
-  const inc=DB_MODE==='cash'?incoming:by(good,'date',i=>fN(i.sub||fN(i.total)-fN(i.taxAmt))), expn=DB_MODE==='cash'?outgoing:months.map((m,i)=>by(gb,'date',b=>fN(b.sub||fN(b.total)-fN(b.taxAmt)))[i]+by(exps,'date','amount')[i]);
-  const cat={}; exps.forEach(e=>{ const k=e.category||'Other'; cat[k]=(cat[k]||0)+fN(e.amount); }); const purch=gb.reduce((t,b)=>t+fN(b.sub||fN(b.total)-fN(b.taxAmt)),0); if(purch>0) cat['Purchases (Bills)']=purch;
+  const inc=DB_MODE==='cash'?incoming:by(goodN,'date',i=>fN(i.sub||fN(i.total)-fN(i.taxAmt))), expn=DB_MODE==='cash'?outgoing:months.map((m,i)=>by(gbN,'date',b=>fN(b.sub||fN(b.total)-fN(b.taxAmt)))[i]+by(exps,'date','amount')[i]);
+  const cat={}; exps.forEach(e=>{ const k=e.category||'Other'; cat[k]=(cat[k]||0)+fN(e.amount); }); const purch=gbN.reduce((t,b)=>t+fN(b.sub||fN(b.total)-fN(b.taxAmt)),0); if(purch>0) cat['Purchases (Bills)']=purch;
   let top=Object.entries(cat).map(([k,v])=>({k,v})).sort((a,b)=>b.v-a.v); if(top.length>5){ const rest=top.slice(5).reduce((t,x)=>t+x.v,0); top=top.slice(0,5).concat([{k:'Others',v:rest}]); }
   const cs={}; good.forEach(i=>{ const k=i.custName||'—'; cs[k]=(cs[k]||0)+fN(i.total); }); const topC=Object.entries(cs).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const its={}; good.forEach(i=>(i.rows||[]).forEach(r=>{ if(r.isShipping||r.isCharge) return; const k=rowItemName(r); if(!k) return; const t=fN(r.tax), base=(r.baseAmt!=null&&r.baseAmt!=='')?fN(r.baseAmt):fN(r.qty)*fN(r.rate); const o=its[k]=its[k]||{q:0,a:0,u:r.unit||''}; o.q+=fN(r.qty); o.a+=base*(1+t/100); })); const topI=Object.entries(its).sort((a,b)=>b[1].a-a[1].a).slice(0,5);
@@ -4391,7 +4410,7 @@ async function renderDashboard() {
   const split=(cur,over,n,lbl)=>{ const t=cur+over||1; return `<div style="font-size:11.5px;color:var(--t2)">${lbl}</div><div style="font-size:24px;font-weight:800;margin:2px 0 8px">${fmt(cur+over)}</div><div style="display:flex;height:8px;border-radius:5px;overflow:hidden;background:#eef2f6"><div style="width:${100*cur/t}%;background:${DB_COL.b}"></div><div style="width:${100*over/t}%;background:${DB_COL.o}"></div></div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-top:8px"><span><span style="color:${DB_COL.b}">■</span> Current: <b>${fmt(cur)}</b></span><span><span style="color:${DB_COL.o}">■</span> Overdue: <b>${fmt(over)}</b></span></div><div style="font-size:11px;color:var(--t3);margin-top:4px">${n} unpaid</div>`; };
   const tog=(k,l)=>`<button class="btn btn-sm ${DB_MODE===k?'bp':'btn-outline'}" onclick="DB_MODE='${k}';render()">${l}</button>`;
   { const m={byId:{},byName:{}}; items2.forEach(i=>{ m.byId[i.id]=i; m.byName[String(i.name||'').trim().toLowerCase()]=i; }); window._itd=m; }
-  DB_INVS=good; setTimeout(dbLayoutInit,0);
+  DB_INVS=goodN; setTimeout(dbLayoutInit,0);
   return `<div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-bottom:10px;flex-wrap:wrap"><span style="font-size:12px;color:var(--t3);margin-right:auto">${DB_EDIT?'Drag a box (or use ▲ ▼) to place it where you want. Your layout is saved on this device.':''}</span>${DB_EDIT?'<button class="btn btn-sm btn-outline" onclick="dbReset()">Reset layout</button>':''}<button class="btn btn-sm ${DB_EDIT?'bp':'btn-outline'}" onclick="DB_EDIT=!DB_EDIT;render()">${DB_EDIT?'✔ Done':'✥ Customize layout'}</button></div>
     <div class="dash-grid" id="dbGrid">
     ${dbInvBlock(items2,grnsD,adjsD,td,barList,sv)}
@@ -4552,6 +4571,8 @@ async function getFormHTML(page, id) {
     case 'adj':       return formAdj(id);
     case 'conv':      return formConv(id);
     case 'exp':       return formExp(id);
+    case 'cn':        return noteForm('cn');
+    case 'dn':        return noteForm('dn');
     default: return '<div class="empty"><i class="ti ti-tools"></i><p>Form not found.</p></div>';
   }
 }
@@ -4573,6 +4594,8 @@ async function getListHTML(page) {
     case 'qt':        return listQT();
     case 'so':        return listSO();
     case 'inv':       return listInv();
+    case 'cn':        return noteList('cn');
+    case 'dn':        return noteList('dn');
     case 'dc':        return renderDispatchPage();
     case 'payR':      return listPayR();
     case 'adj':       return listAdj();
@@ -5202,6 +5225,7 @@ async function listBills() {
       <td class="lt-actions">
         ${b.status!=='Paid'&&b.status!=='Cancelled'?`<button class="btn btn-sm btn-outline" onclick="createPayMFromBill(${b.id})" title="Record Payment"><i class="ti ti-cash"></i></button>`:''}
         ${b.attachment?`<button class="btn btn-sm btn-outline" onclick="attView('bills',${b.id},'Bill ${esc(b.billNo||'')}')" title="View attached invoice"><i class="ti ti-paperclip"></i></button>`:''}
+        ${b.status!=='Cancelled'?`<button class="btn btn-sm btn-outline" onclick="noteNew('dn',${b.id})" title="Debit note: goods sent back or bill reduced"><i class="ti ti-receipt-refund"></i> Debit note</button>`:''}
         <button class="btn btn-sm" onclick="editRecord('bills',${b.id})"><i class="ti ti-edit"></i></button>
         <button class="btn btn-sm btn-danger" onclick="deleteRecord('bills',${b.id})"><i class="ti ti-trash"></i></button>
       </td></tr>`;
@@ -5223,7 +5247,7 @@ async function listBills() {
 
 async function formBill(id) {
   const rec = id ? await db.bills.get(id) : {};
-  if(id && rec.rows) formRows = rec.rows.map(r=>({...r}));
+  if(id && rec.rows){ formRows = rec.rows.map(r=>({...r})); gstMode=detectGstMode(rec); }
   const vOpts = await vendorOpts(rec.vendorId);
   const pOpts = await poOpts(rec.vendorId||'', rec.poId);
   const iHtml = await renderItemRowsLinked(true);
@@ -5258,11 +5282,14 @@ async function formBill(id) {
   </div>`;
 }
 
+/* editing a bill must not turn a paid one back to Open */
+async function billStatusFor(id,total){ if(!id) return 'Open'; const b=await db.bills.get(id), p=await getBillPaidAmount(id); if(p>0) return p>=fN(total)-0.005?'Paid':'Partial'; return b&&['Paid','Cancelled'].includes(b.status)?b.status:'Open'; }
 async function saveBill(id) {
   const vendorId = parseInt(v('b-vendor'));
   if(!vendorId) { toast('Vendor required','error'); return; }
   if(formRows.some(r=>fN(r.qty)<0)){ toast('Quantity cannot be negative','error'); return; }
   const vendor = await db.vendors.get(vendorId);
+  if(id && await noteLocked('dn',[id],'edit the bill')) return;
   const {sub,tax,total} = calcRows();
   // Handle attachment
   let attachment = undefined;
@@ -5285,7 +5312,7 @@ async function saveBill(id) {
   }
   const rec = { vendorId, vendorName:vendor?.name||'', poId:parseInt(v('b-po'))||null,
     billNo:v('b-no'), date:v('b-date'), dueDate:v('b-due'), terms:v('b-terms'),
-    notes:v('b-notes'), rows:[...formRows], sub, taxAmt:tax, total, status:'Open',
+    notes:v('b-notes'), rows:[...formRows], sub, taxAmt:tax, total, status:await billStatusFor(id,total), gstMode,
     ...(attachment!==undefined ? {attachment} : {}) };
   if(id) await db.bills.update(id, rec); else await db.bills.add(rec);
   toast('Bill saved!'); backToList();
@@ -5366,25 +5393,28 @@ async function saveGRN(id) {
   const poId = parseInt(v('grn-po'))||null;
   const billId = parseInt(v('grn-bill'))||null;
   let poRef='', billRef='';
-  if(poId) { const po=await db.po.get(poId); poRef=po?.poNo||''; if(po) await db.po.update(poId,{status:'Received'}); }
+  if(poId) { const po=await db.po.get(poId); poRef=po?.poNo||''; }
   if(billId) { const b=await db.bills.get(billId); billRef=b?.billNo||''; }
   const rec = { vendorId, vendorName:vendor?.name||'', poId, billId, poRef, billRef,
     grnNo:v('grn-no'), date:v('grn-date'), vehicle:v('grn-vehicle'),
     notes:v('grn-notes'), rows:[...formRows], sub, taxAmt:tax, total, status:'Received' };
-  let grnId;
-  if(id) { await reverseGRN(id); await db.grn.update(id, rec); grnId=id; }
-  else { grnId = await db.grn.add(rec); }
+  /* GRN, stock and the purchase order's status are saved together, or not at all */
+  try{ await db.transaction('rw',db.tables,async()=>{
+  if(poId) await db.po.update(poId,{status:'Received'});
+  if(id) { await reverseGRN(id); await db.grn.update(id, rec); }
+  else await db.grn.add(rec);
   // Update stock
-  for(const r of formRows) {
+  for(const r of rec.rows) {
     if(r.itemId && fN(r.qty)>0){ const it0=await db.items.get(r.itemId); const ex=it0?fN(it0.shipCost)+fN(it0.transCost)+fN(it0.packCost):0; await stockIn(r.itemId, r.qty, fN(r.rate)+ex); }
   }
+  }); }catch(e){ console.error(e); toast('GRN not saved, and nothing was changed: '+e.message,'error'); return; }
   toast('GRN saved — stock updated!'); backToList();
 }
 
+async function grnDeleteFull(id){ await db.transaction('rw',db.tables,async()=>{ await reverseGRN(id); await db.grn.delete(id); }); }
 async function deleteGRN(id) {
   if(!confirm('Delete this GRN? Stock will be reversed.')) return;
-  await reverseGRN(id);
-  await db.grn.delete(id);
+  try{ await grnDeleteFull(id); }catch(e){ console.error(e); toast('GRN not deleted, and nothing was changed: '+e.message,'error'); return; }
   toast('GRN deleted, stock reversed','info'); render();
 }
 
@@ -5478,7 +5508,7 @@ async function printPO(id){ return printPurDocs('po',[id]); }
    PAYMENTS MADE
 ══════════════════════════════════════════════════════ */
 async function listPayM() {
-  const all = dateDesc(await db.payM.toArray());
+  const all = dateDesc((await db.payM.toArray()).filter(p=>!p.cnId));
   if(!all.length) return emptyState('credit-card','No payments made yet.');
   const rows = all.map(r => `<tr>
     <td><strong>${esc(r.refNo)}</strong>${r.bankVerified?' <span title="Matched with bank statement" style="color:#15803d;font-size:11px;font-weight:700">✔ Bank</span>':''}</td><td>${esc(r.vendorName||'—')}</td>
@@ -5683,7 +5713,7 @@ async function convertSOsTo(kind,ids){ ids=(ids||[]).map(Number); const sos=(awa
   formRows=[]; sos.forEach(so=>(so.rows||[]).forEach(r=>formRows.push({...r}))); gstMode=detectGstMode(sos[0]);
   cur={sec:'sales',page:kind,mode:'form',id:null}; cur.prefill={custId:sos[0].customerId,soId:sos[0].id,soIds:sos.map(x=>x.id),pd:sos.some(x=>x.printDesc)}; render(); }
 function bulkSOMake(kind){ const ids=[...document.querySelectorAll('.so-chk:checked')].map(c=>+c.dataset.id).sort((a,b)=>a-b); if(!ids.length){ toast('Tick the sales orders first','warn'); return; } convertSOsTo(kind,ids); }
-async function docLinks(){ const inv=await db.inv.toArray(), dc=await db.dc.toArray(), L={soDC:{},soInv:{},invDC:{},dcInv:{},inv:Object.fromEntries(inv.map(i=>[i.id,i]))};
+async function docLinks(inv,dc){ inv=inv||await db.inv.toArray(); dc=dc||await db.dc.toArray(); const L={soDC:{},soInv:{},invDC:{},dcInv:{},inv:Object.fromEntries(inv.map(i=>[i.id,i]))};
   dc.forEach(d=>{ soIdsOf(d).forEach(sid=>(L.soDC[sid]=L.soDC[sid]||[]).push(d)); if(d.invoiceId&&L.inv[d.invoiceId]){ (L.invDC[d.invoiceId]=L.invDC[d.invoiceId]||[]).push(d); L.dcInv[d.id]=L.inv[d.invoiceId]; } });
   inv.forEach(i=>{ soIdsOf(i).forEach(sid=>(L.soInv[sid]=L.soInv[sid]||[]).push(i)); if(i.dcId&&!L.dcInv[i.dcId]) L.dcInv[i.dcId]=i; }); return L; }
 let LK={soDC:{},soInv:{},invDC:{},dcInv:{},inv:{}};
@@ -5801,35 +5831,20 @@ async function convertSOtoInv(soId) {
 /* ══════════════════════════════════════════════════════
    INVOICES
 ══════════════════════════════════════════════════════ */
+/* The list reads everything once, keeps it in memory and draws 100 rows at a time.
+   Search, filters, sorting, the totals and the Excel button work on all invoices, not only on the rows drawn. */
+const IL={all:[],view:[],n:100}, IL_STEP=100, IL_COL=new Intl.Collator(undefined,{numeric:true});
 async function listInv() {
-  LK=await docLinks(); const SOM=Object.fromEntries((await db.so.toArray()).map(x=>[x.id,x.soNo]));
-  const all = (await db.inv.toArray()).sort((a,b)=>String(b.invNo||'').localeCompare(String(a.invNo||''),undefined,{numeric:true}));
-  if(!all.length) return emptyState('receipt','No invoices yet.');
-  const rows = await Promise.all(all.map(async r => {
-    const paid = await getInvoicePaidAmount(r.id);
-    const due = Math.max(0, fN(r.total) - paid); const cl=await invClass(r);
-    return `<tr data-cat="${cl.cat}" data-typ="${cl.typ}" data-date="${esc(r.date||'')}">
-      <td style="width:32px;text-align:center"><input type="checkbox" class="inv-chk" data-id="${r.id}" style="width:15px;height:15px;cursor:pointer"></td>
-      <td><strong>${esc(r.invNo)}</strong><div style="font-size:10px;color:#64748b">${cl.cat==='TAX INVOICE'?'Tax Invoice':cl.cat==='BILL OF SUPPLY'?'Bill of Supply':'Inv-cum-Bill of Supply'} · ${cl.typ}</div><div>${soIdsOf(r).filter(x=>SOM[x]).map(x=>lkChip('📋 '+esc(SOM[x]))).join('')}${(LK.invDC[r.id]||[]).map(d=>lkChip('🚚 '+esc(d.dcNo||'DC'),'#ecfeff')).join('')}${r.stockByDC?lkChip('stock taken at DC','#fef3c7'):''}</div></td><td><a href="#" onclick="goTo('sales','custview','list',${r.customerId||0});return false" style="color:inherit;text-decoration:none">${esc(r.custName||'—')}</a></td>
-      <td>${esc(r.date)}</td><td>${esc(r.dueDate||'—')}</td>
-      <td>${fmt(r.total)}</td><td>${fmt(paid)}</td><td class="${due>0?'text-red fw-600':''}">${fmt(due)}</td>
-      <td><select onchange="quickInvStatus(${r.id},this.value)" style="padding:3px 6px;border:1px solid #e2e8f0;border-radius:5px;font-size:11px;cursor:pointer">
-        ${INV_STATUSES.map(s=>`<option value="${s}" ${(r.status||'Draft')===s?'selected':''}>${s}</option>`).join('')}
-      </select></td>
-      <td class="lt-actions">
-        ${!(LK.invDC[r.id]||[]).length&&!r.dcId&&r.status!=='Cancelled'?`<button class="btn btn-sm btn-outline" onclick="convertInvToDC(${r.id})" title="Create Delivery Challan from this invoice (stock already taken by the invoice)"><i class="ti ti-truck-delivery"></i> Make DC</button>`:''}
-        <button class="btn btn-sm btn-outline" onclick="printDoc('inv',${r.id})" title="Print Invoice"><i class="ti ti-file-invoice"></i> Invoice</button>${r.pos?`<button class="btn btn-sm btn-outline" onclick="posPrint(${r.id},posSize()==='80'?'80':'58')" title="Print POS receipt"><i class="ti ti-receipt"></i> Receipt</button>`:''}
-        <button class="btn btn-sm btn-outline" onclick="showPackingSlip('inv',${r.id})" title="Packing Slip"><i class="ti ti-package"></i> Slip</button>
-        <button class="btn btn-sm btn-outline" onclick="printBoth('inv',${r.id})" title="Invoice + Packing Slip on one A4"><i class="ti ti-layout-grid"></i> Both</button>
-        ${r.status!=='Paid'&&r.status!=='Cancelled'?`<button class="btn btn-sm" onclick="createPayRFromInv(${r.id})" title="Record Payment"><i class="ti ti-cash"></i></button><button class="btn btn-sm" onclick="advOpen([${r.id}])" title="Adjust advance"><i class="ti ti-coin"></i></button>`:''}
-        <button class="btn btn-sm" onclick="editRecord('inv',${r.id})"><i class="ti ti-edit"></i></button>
-        <button class="btn btn-sm btn-danger" onclick="deleteInv(${r.id})"><i class="ti ti-trash"></i></button>
-      </td></tr>`;
-  }));
+  const [inv,dc,so,pays,custs]=await Promise.all([db.inv.toArray(),db.dc.toArray(),db.so.toArray(),db.payR.toArray(),db.customers.toArray()]);
+  LK=await docLinks(inv,dc); const SOM=new Map(so.map(x=>[x.id,x.soNo])), G=new Map(custs.map(c=>[c.id,c.gstin||''])), P=new Map();
+  pays.forEach(p=>{ if(p.invoiceId) P.set(p.invoiceId,(P.get(p.invoiceId)||0)+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt)+fN(p.advAdj)); });
+  if(!inv.length){ IL.all=IL.view=[]; return emptyState('receipt','No invoices yet.'); }
+  IL.all=inv.map(r=>{ const g=String((r.custData&&r.custData.gstin)||G.get(r.customerId)||'').trim(), paid=P.get(r.id)||0; return {r,paid,due:Math.max(0,fN(r.total)-paid),gstin:g,cat:invHeadOf(r,g),typ:g?'B2B':'B2C',so:soIdsOf(r).map(i=>SOM.get(i)).filter(Boolean),q:''}; }).sort((a,b)=>IL_COL.compare(String(b.r.invNo||''),String(a.r.invNo||'')));
+  IL.view=IL.all; IL.n=IL_STEP; 
   const bulkBar = `<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;margin-bottom:10px;flex-wrap:wrap">
     <label style="font-size:12px;color:#64748b;display:flex;align-items:center;gap:5px">
       <input type="checkbox" id="inv-chk-all" style="width:15px;height:15px;cursor:pointer"
-        onchange="visChk('inv-chk').forEach(c=>c.checked=this.checked)">
+        onchange="invAll();visChk('inv-chk').forEach(c=>c.checked=this.checked)">
       Select All
     </label>
     <input type="search" placeholder="Search invoice no. or customer…" oninput="listFilter(this)" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;min-width:200px;flex:1;max-width:320px">
@@ -5853,8 +5868,36 @@ async function listInv() {
     <button onclick="bulkPrintInv('slip')" style="padding:4px 10px;border:1px solid #e2e8f0;border-radius:5px;cursor:pointer;font-size:11px;background:#fff;font-weight:600;color:#1e293b">Slip</button>
     <button onclick="bulkPrintInv('both')" style="padding:4px 10px;border:1px solid #e2e8f0;border-radius:5px;cursor:pointer;font-size:11px;background:#fff;font-weight:600;color:#1e293b">Both</button>
   </div>`;
-  return bulkBar + wrapTable(['','Inv #','Customer','Date','Due','Total','Paid','Balance','Status',''], rows);
+  return bulkBar + wrapTable(['','Inv #','Customer','Date','Due','Total','Paid','Balance','Status',''], IL.view.slice(0,IL.n).map(x=>invRow(x)), '<div id="inv-more">'+invMoreHtml()+'</div>');
 }
+const invRow=(x,ck)=>{ const r=x.r, paid=x.paid, due=x.due;
+    return `<tr data-cat="${x.cat}" data-typ="${x.typ}" data-date="${esc(r.date||'')}">
+      <td style="width:32px;text-align:center"><input type="checkbox" class="inv-chk" data-id="${r.id}" ${ck?'checked':''} style="width:15px;height:15px;cursor:pointer"></td>
+      <td><strong>${esc(r.invNo)}</strong><div style="font-size:10px;color:#64748b">${x.cat==='TAX INVOICE'?'Tax Invoice':x.cat==='BILL OF SUPPLY'?'Bill of Supply':'Inv-cum-Bill of Supply'} · ${x.typ}</div><div>${x.so.map(n=>lkChip('📋 '+esc(n))).join('')}${(LK.invDC[r.id]||[]).map(d=>lkChip('🚚 '+esc(d.dcNo||'DC'),'#ecfeff')).join('')}${r.stockByDC?lkChip('stock taken at DC','#fef3c7'):''}</div></td><td><a href="#" onclick="goTo('sales','custview','list',${r.customerId||0});return false" style="color:inherit;text-decoration:none">${esc(r.custName||'—')}</a></td>
+      <td>${esc(r.date)}</td><td>${esc(r.dueDate||'—')}</td>
+      <td>${fmt(r.total)}</td><td>${fmt(paid)}</td><td class="${due>0?'text-red fw-600':''}">${fmt(due)}</td>
+      <td><select onchange="quickInvStatus(${r.id},this.value)" style="padding:3px 6px;border:1px solid #e2e8f0;border-radius:5px;font-size:11px;cursor:pointer">
+        ${INV_STATUSES.map(s=>`<option value="${s}" ${(r.status||'Draft')===s?'selected':''}>${s}</option>`).join('')}
+      </select></td>
+      <td class="lt-actions">
+        ${!(LK.invDC[r.id]||[]).length&&!r.dcId&&r.status!=='Cancelled'?`<button class="btn btn-sm btn-outline" onclick="convertInvToDC(${r.id})" title="Create Delivery Challan from this invoice (stock already taken by the invoice)"><i class="ti ti-truck-delivery"></i> Make DC</button>`:''}
+        <button class="btn btn-sm btn-outline" onclick="printDoc('inv',${r.id})" title="Print Invoice"><i class="ti ti-file-invoice"></i> Invoice</button>${r.pos?`<button class="btn btn-sm btn-outline" onclick="posPrint(${r.id},posSize()==='80'?'80':'58')" title="Print POS receipt"><i class="ti ti-receipt"></i> Receipt</button>`:''}
+        <button class="btn btn-sm btn-outline" onclick="showPackingSlip('inv',${r.id})" title="Packing Slip"><i class="ti ti-package"></i> Slip</button>
+        <button class="btn btn-sm btn-outline" onclick="printBoth('inv',${r.id})" title="Invoice + Packing Slip on one A4"><i class="ti ti-layout-grid"></i> Both</button>
+        ${r.status!=='Paid'&&r.status!=='Cancelled'?`<button class="btn btn-sm" onclick="createPayRFromInv(${r.id})" title="Record Payment"><i class="ti ti-cash"></i></button><button class="btn btn-sm" onclick="advOpen([${r.id}])" title="Adjust advance"><i class="ti ti-coin"></i></button>`:''}
+        ${!['Draft','Cancelled'].includes(r.status)?`<button class="btn btn-sm btn-outline" onclick="noteNew('cn',${r.id})" title="Credit note: goods returned or price reduced"><i class="ti ti-receipt-refund"></i> Credit note</button>`:''}
+        <button class="btn btn-sm" onclick="editRecord('inv',${r.id})"><i class="ti ti-edit"></i></button>
+        <button class="btn btn-sm btn-danger" onclick="deleteInv(${r.id})"><i class="ti ti-trash"></i></button>
+      </td></tr>`; };
+const invMoreHtml=()=>{ const n=IL.view.length, s=Math.min(IL.n,n); return n>s?`<button type="button" class="btn" onclick="invMore()">Show ${Math.min(IL_STEP,n-s)} more</button><span>${s.toLocaleString('en-IN')} of ${n.toLocaleString('en-IN')} shown</span>`:n?'':'No invoice matches.'; };
+const invBody=()=>{ const c=document.getElementById('inv-more'); return cur&&cur.page==='inv'&&c?c.parentNode.querySelector('table.lt').tBodies[0]:null; };
+const invText=x=>x.q||(x.q=[x.r.invNo,x.r.custName,dpDMY(x.r.date),x.r.date,dpDMY(x.r.dueDate),x.r.total,fmt(x.r.total),fmt(x.paid),fmt(x.due),x.r.status,x.cat,x.typ,x.r.stockByDC?'stock taken at DC':'',...x.so,...(LK.invDC[x.r.id]||[]).map(d=>d.dcNo||'')].join(' ').replace(/\u2011/g,'-').toLowerCase());
+function invMore(all){ const tb=invBody(); if(!tb) return; const from=Math.min(IL.n,IL.view.length); IL.n=all?IL.view.length:IL.n+IL_STEP; tb.insertAdjacentHTML('beforeend',IL.view.slice(from,IL.n).map(x=>invRow(x)).join('')); document.getElementById('inv-more').innerHTML=invMoreHtml(); if(window.mCards) mCards(tb.parentNode); lcUpdate(); }
+function invAll(){ if(IL.n<IL.view.length) invMore(true); }   // "select all" means every invoice that matches, so all of them are drawn first
+function invDraw(){ const tb=invBody(); if(!tb) return; const S=new Set([...tb.querySelectorAll('.inv-chk:checked')].map(c=>+c.dataset.id)); let last=-1; if(S.size) IL.view.forEach((x,i)=>{ if(S.has(x.r.id)) last=i; }); IL.n=Math.max(IL_STEP,last+1);
+  tb.innerHTML=IL.view.slice(0,IL.n).map(x=>invRow(x,S.has(x.r.id))).join(''); document.getElementById('inv-more').innerHTML=invMoreHtml(); if(window.mCards) mCards(tb.parentNode); lcUpdate(); }
+function invSort(idx,dir){ const K=[null,x=>x.r.invNo,x=>x.r.custName,x=>x.r.date,x=>x.r.dueDate,x=>fN(x.r.total),x=>x.paid,x=>x.due,x=>x.r.status][idx]; if(!K) return; const d=dir==='asc'?1:-1;
+  const by=(a,b)=>{ const p=K(a), q=K(b); return (typeof p==='number'?p-q:!p||!q?(p?-1:q?1:0)*d:IL_COL.compare(String(p),String(q)))*d; }; IL.all=IL.all.slice().sort(by); const V=new Set(IL.view); IL.view=IL.all.filter(x=>V.has(x)); invDraw(); }
 
 async function formInv(id) {
   window._invAdj=0;
@@ -5915,6 +5958,7 @@ async function formInv(id) {
 async function saveInv(id, status) {
   const custId = parseInt(v('inv-cust'));
   if(!custId) { toast('Customer required','error'); return; }
+  if(id && await noteLocked('cn',[id],'edit the invoice')) return;
   if(formRows.some(r=>fN(r.qty)<0)){ toast('Quantity cannot be negative','error'); return; }
   if(!formRows.some(r=>r.desc||r.itemId||fN(r.rate)>0)) { toast('Add at least one item','error'); return; }
   { const no=v('inv-no').trim(); if(!no){ toast('Invoice number required','error'); return; }
@@ -5929,24 +5973,29 @@ async function saveInv(id, status) {
     delNo:v('inv-delno'), delDate:v('inv-deldate'), otherRef:v('inv-otherref'), autoAdv:!!(document.getElementById('inv-autoadv')||{}).checked, consignee:v('inv-shipname'), shipAddr:v('inv-shipaddr'), shipSame:!(v('inv-shipname')||v('inv-shipaddr')), printDesc:!!document.getElementById('inv-printdesc').checked, layout:invLayRead(),
     notes:v('inv-notes'), rows:[...formRows], sub, taxAmt:tax, total, status, gstMode };
   rec.soId=rec.soIds[0]||null; rec.soRef=(await soNosOf(rec)).join(', '); rec.ordNo=rec.ords.map(o=>o.no).filter(Boolean).join(', '); rec.ordDate=(rec.ords[0]||{}).date||'';
+  const old=id?await db.inv.get(id):null, dcSrc=!id&&window._invDcId?await db.dc.get(window._invDcId):null;
+  if(dcSrc){ rec.dcId=dcSrc.id; rec.stockByDC=!!dcSrc.stockOut; }
+  const byDC=old?!!old.stockByDC:!!rec.stockByDC;
+  if(status!=='Draft'&&!byDC&&!invShortOk(await invShort(rec.rows,invTakesStock(old)?old.rows:[]))) return;
+  let invId, advAdj;
+  /* invoice, stock, challan link and advance are saved together, or not at all */
+  try{ await db.transaction('rw',db.tables,async()=>{
   if(cust && document.getElementById('inv-shipsave')?.checked && (rec.consignee||rec.shipAddr)){
     const tos=cust.shipTos||[]; if(!tos.some(t=>(t.name||'')===rec.consignee&&(t.addr||'')===rec.shipAddr)&&!((cust.shipName||'')===rec.consignee&&(cust.shipAddr||'')===rec.shipAddr)){ tos.push({name:rec.consignee,addr:rec.shipAddr}); await db.customers.update(cust.id,{shipTos:tos}); } }
   // Reverse stock if editing
   if(id) await reverseInvoice(id);
-  const old=id?await db.inv.get(id):null, dcSrc=!id&&window._invDcId?await db.dc.get(window._invDcId):null;
-  if(dcSrc){ rec.dcId=dcSrc.id; rec.stockByDC=!!dcSrc.stockOut; }
-  const byDC=old?!!old.stockByDC:!!rec.stockByDC;
-  let invId;
   if(id) { await db.inv.update(id, rec); invId=id; }
   else { invId = await db.inv.add(rec); }
-  if(dcSrc){ await db.dc.update(dcSrc.id,{invoiceId:invId}); window._invDcId=null; cur.prefill=null; }
+  if(dcSrc){ await db.dc.update(dcSrc.id,{invoiceId:invId}); }
   // Reduce stock (only if not Draft, and not when the delivery challan already took it)
   if(status !== 'Draft' && !byDC) {
-    for(const r of formRows) {
+    for(const r of rec.rows) {
       if(r.itemId && fN(r.qty)>0) await stockOut(r.itemId, r.qty);
     }
   }
-  const advAdj=await applyAutoAdvance(invId, rec.autoAdv);
+  advAdj=await applyAutoAdvance(invId, rec.autoAdv);
+  }); }catch(e){ console.error(e); toast('Invoice not saved, and nothing was changed: '+e.message,'error'); return; }
+  if(dcSrc){ window._invDcId=null; cur.prefill=null; }
   if(advAdj>0){ const bal=r2(fN(rec.total)-advAdj); toast('Invoice saved — '+fmt(advAdj)+' adjusted from advance; balance '+fmt(bal)+' due'+(rec.dueDate?' on '+dpDMY(rec.dueDate):'')); }
   else toast('Invoice saved!');
   backToList();
@@ -5954,11 +6003,7 @@ async function saveInv(id, status) {
 
 async function deleteInv(id) {
   if(!confirm('Delete this invoice? Stock will be restored.')) return;
-  await reverseInvoice(id);
-  await db.inv.delete(id);
-  // Also delete linked payments
-  const pays = await db.payR.where('invoiceId').equals(id).toArray();
-  for(const p of pays) await db.payR.delete(p.id);
+  try{ await invDeleteFull(id); }catch(e){ console.error(e); toast('Invoice not deleted, and nothing was changed: '+e.message,'error'); return; }   // stock comes back and its payments go, all together
   toast('Invoice deleted, stock restored','info'); render();
 }
 
@@ -6010,14 +6055,19 @@ async function bulkPrintDC(mode) {
 /* ── Invoice Bulk ── */
 const INV_STATUSES = ['Draft','Sent','Paid','Partial','Overdue','Cancelled'];
 
+/* Drafts that now become real invoices: ask once if the stock is not enough for them together */
+async function invStatusOk(ids,val){ const L=(await db.inv.bulkGet(ids)).filter(i=>i&&!invTakesStock(i)&&invTakesStock({...i,status:val})); return invShortOk(await invShort(L.flatMap(i=>i.rows||[]),[])); }
 async function quickInvStatus(id, val) {
-  await invSetStatus(id, val);
+  if(!await invStatusOk([id],val)){ goTo('inv'); return; }
+  try{ await invSetStatus(id, val); }catch(e){ console.error(e); toast('Status not changed: '+e.message,'error'); goTo('inv'); return; }
   toast('Status updated to: '+val); goTo('inv');
 }
 
 async function bulkInvStatus(newStatus) {
   const checked = [...document.querySelectorAll('.inv-chk:checked')].map(el=>parseInt(el.dataset.id));
   if(!checked.length) { toast('Select at least one Invoice','error'); return; }
+  if(['Draft','Cancelled'].includes(newStatus) && await noteLocked('cn',checked,'change the invoice')) return;
+  if(!await invStatusOk(checked,newStatus)) return;
   for(const id of checked) await invSetStatus(id, newStatus);
   toast(checked.length+' Invoice(s) updated to: '+newStatus); goTo('inv');
 }
@@ -6025,6 +6075,7 @@ async function bulkInvStatus(newStatus) {
 async function bulkDeleteInv() {
   const checked = [...document.querySelectorAll('.inv-chk:checked')].map(el=>parseInt(el.dataset.id));
   if(!checked.length) { toast('Select at least one Invoice','error'); return; }
+  if(await noteLocked('cn',checked,'delete the invoice')) return;
   if(!confirm('Delete '+checked.length+' Invoice(s)? This cannot be undone.')) return;
   for(const id of checked) await invDeleteFull(id);   // stock comes back and the invoice's payments go, same as the single delete
   toast(checked.length+' Invoice(s) deleted'); goTo('inv');
@@ -6232,6 +6283,7 @@ async function bulkDeleteItems() {
 const BILL_STATUSES = ['Open','Paid','Partial','Cancelled'];
 
 async function quickBillStatus(id, val) {
+  if(val==='Cancelled' && await noteLocked('dn',[id],'cancel the bill')){ goTo('bills'); return; }
   await db.bills.update(id, {status: val});
   toast('Status updated to: '+val); goTo('bills');
 }
@@ -6239,6 +6291,7 @@ async function quickBillStatus(id, val) {
 async function bulkBillStatus(newStatus) {
   const checked = [...document.querySelectorAll('.bill-chk:checked')].map(el=>parseInt(el.dataset.id));
   if(!checked.length) { toast('Select at least one Bill','error'); return; }
+  if(newStatus==='Cancelled' && await noteLocked('dn',checked,'cancel the bill')) return;
   await Promise.all(checked.map(id => db.bills.update(id, {status: newStatus})));
   toast(checked.length+' Bill(s) updated to: '+newStatus); goTo('bills');
 }
@@ -6246,6 +6299,7 @@ async function bulkBillStatus(newStatus) {
 async function bulkDeleteBills() {
   const checked = [...document.querySelectorAll('.bill-chk:checked')].map(el=>parseInt(el.dataset.id));
   if(!checked.length) { toast('Select at least one Bill','error'); return; }
+  if(await noteLocked('dn',checked,'delete the bill')) return;
   if(!confirm('Delete '+checked.length+' Bill(s)? This cannot be undone.')) return;
   await Promise.all(checked.map(id => db.bills.delete(id)));
   toast(checked.length+' Bill(s) deleted'); goTo('bills');
@@ -6256,7 +6310,7 @@ async function bulkDeleteGRN() {
   const checked = [...document.querySelectorAll('.grn-chk:checked')].map(el=>parseInt(el.dataset.id));
   if(!checked.length) { toast('Select at least one GRN','error'); return; }
   if(!confirm('Delete '+checked.length+' GRN(s)? This cannot be undone.')) return;
-  for(const id of checked){ await reverseGRN(id); await db.grn.delete(id); }   // stock received on the GRN is taken back out
+  for(const id of checked) await grnDeleteFull(id);   // stock received on the GRN is taken back out
   toast(checked.length+' GRN(s) deleted'); goTo('grn');
 }
 
@@ -6372,7 +6426,7 @@ async function saveDC(id) {
    PAYMENTS RECEIVED
 ══════════════════════════════════════════════════════ */
 async function listPayR() {
-  const all = await db.payR.toArray();
+  const all = (await db.payR.toArray()).filter(p=>!p.cnId);
   if(!all.length) return emptyState('cash','No payments received yet.');
   all.sort((x,y)=>(y.date||'').localeCompare(x.date||'')||y.id-x.id);
   const G=new Map(); all.forEach(r=>{ const k=(r.customerId||0)+'|'+(r.refNo||('#'+r.id)); if(!G.has(k)) G.set(k,[]); G.get(k).push(r); });
@@ -6520,9 +6574,9 @@ function prSwitch(){ const m=prMode(); const ib=document.getElementById('pr-invb
   if(m!=='inv') document.getElementById('pr-inv').value=''; if(m!=='so') document.getElementById('pr-so').value='';
   if(m==='multi') prLoadMulti(); prTotals(); }
 async function prAdvAvail(custId, excludeId){ if(!custId) return 0; const ps=await db.payR.where('customerId').equals(custId).toArray(); const live=ps.filter(p=>p.id!==excludeId);
-  const onAcc=live.filter(p=>!p.invoiceId).reduce((t,p)=>t+fN(p.amount),0);
+  const onAcc=live.filter(p=>!p.invoiceId).reduce((t,p)=>t+fN(p.amount)+(p.cnId?fN(p.adjAmt):0),0);
   const by={}; live.filter(p=>p.invoiceId).forEach(p=>{ by[p.invoiceId]=(by[p.invoiceId]||0)+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt); });
-  let over=0; for(const id of Object.keys(by)){ const inv=await db.inv.get(+id); if(inv&&inv.status!=='Cancelled'){ const e=by[id]-fN(inv.total); if(e>0.005) over+=e; } }
+  let over=0; const ids=Object.keys(by), bills=ids.length?await db.inv.bulkGet(ids.map(Number)):[]; for(const [n,id] of ids.entries()){ const inv=bills[n]; if(inv&&inv.status!=='Cancelled'){ const e=by[id]-fN(inv.total); if(e>0.005) over+=e; } }
   return Math.max(0, r2(onAcc+over-live.reduce((t,p)=>t+fN(p.advAdj),0))); }
 async function prCustChange(){ const cid=parseInt(v('pr-cust'))||0; const h=document.getElementById('pr-advhint'); if(h){ const a=await prAdvAvail(cid, cur.id||null); h.textContent=cid?('Advance available: '+fmt(a)):''; window._prAdv=a; } if(prMode()==='multi') prLoadMulti(); prTotals(); }
 function prPools(){ return {cash:fN(v('pr-amt')),tds:fN(v('pr-tds')),adj:fN(v('pr-adj')),adv:fN(v('pr-adv'))}; }
@@ -6789,7 +6843,7 @@ async function cvSave(){
   toast('Batch '+convNo+(ed?' updated':' saved')+' — batch codes '+rec.map(o=>o.batch).join(', ')); backToList();
 }
 /* ---- batch stock for sales items: produced (processing outputs) minus invoiced ---- */
-async function btLoad(skipInvId){ const skDC=cur&&cur.page==='dc'?cur.id:null, skInv=cur&&cur.page==='inv'?skipInvId:null; const adj=(await db.adj.toArray()).filter(a=>a.adjType==='Conversion'&&a.role!=='in'&&a.batch), inv=(await db.inv.toArray()).filter(i=>!['Cancelled','Draft'].includes(i.status)&&!i.stockByDC&&i.id!==skInv).concat((await db.dc.toArray()).filter(d=>d.stockOut&&d.id!==skDC));
+async function btLoad(skipInvId){ const skDC=cur&&cur.page==='dc'?cur.id:null, skInv=cur&&cur.page==='inv'?skipInvId:null; const adj=(await db.adj.toArray()).filter(a=>a.adjType==='Conversion'&&a.role!=='in'&&a.batch), inv=(await db.inv.toArray()).filter(i=>!['Cancelled','Draft'].includes(i.status)&&!i.stockByDC&&i.id!==skInv).concat((await noteNeg('cn')).filter(n=>n.noteStock)).concat((await db.dc.toArray()).filter(d=>d.stockOut&&d.id!==skDC));
   const M={}; adj.forEach(a=>{ const L=M[a.itemId]=M[a.itemId]||[]; let b=L.find(x=>x.code===a.batch); if(!b){ b={code:a.batch,date:a.date||'',made:0,sold:0,conv:a.convNo}; L.push(b); } b.made+=fN(a.qty); });
   inv.forEach(i=>(i.rows||[]).forEach(r=>{ if(!r.batch||!r.itemId) return; const b=(M[r.itemId]||[]).find(x=>x.code===r.batch); if(b) b.sold+=fN(r.qty); }));
   Object.values(M).forEach(L=>{ L.forEach(b=>b.bal=r2(b.made-b.sold)); L.sort((a,b)=>a.date.localeCompare(b.date)||a.code.localeCompare(b.code)); }); return M; }
@@ -7023,7 +7077,7 @@ const RH_HUBMAP=new Set(['itemsales','fycmp','ledger','returns','stock']);
 let _rh=null;
 const rhIn=d=>(!RH.from||(d||'')>=RH.from)&&(!RH.to||(d||'')<=RH.to);
 const rhBase=i=>fN(i.sub!=null&&i.sub!==''?i.sub:fN(i.total)-fN(i.taxAmt));
-async function rhPaid(){ const [pr,pm]=await Promise.all([db.payR.toArray(),db.payM.toArray()]); const pi={},pb={}; pr.forEach(p=>{ if(p.invoiceId) pi[p.invoiceId]=(pi[p.invoiceId]||0)+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt)+fN(p.advAdj); }); pm.forEach(p=>{ if(p.billId) pb[p.billId]=(pb[p.billId]||0)+fN(p.amount)+fN(p.tdsAmt); }); return {pi,pb,pr,pm}; }
+async function rhPaid(){ const [pr,pm]=await Promise.all([db.payR.toArray(),db.payM.toArray()]); const pi={},pb={}; pr.forEach(p=>{ if(p.invoiceId) pi[p.invoiceId]=(pi[p.invoiceId]||0)+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt)+fN(p.advAdj); }); pm.forEach(p=>{ if(p.billId) pb[p.billId]=(pb[p.billId]||0)+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt); }); return {pi,pb,pr,pm}; }
 const rhGood=a=>a.filter(i=>!['Cancelled','Draft'].includes(i.status));
 function rhAge(due,asOf){ const d=Math.floor((new Date(asOf)-new Date(due))/864e5); return d<=0?0:d<=30?1:d<=60?2:d<=90?3:4; }
 const RH_BK=['Current','1-30 days','31-60 days','61-90 days','Over 90 days'];
@@ -7034,26 +7088,26 @@ async function rhAging(kind){
   return {cols:[[isA?'Customer':'Vendor','t'],...RH_BK.map(x=>[x,'n']),['Total','n']],rows,tot:true,note:'Aged as on '+dpDMY(asOf)+' by due date (invoice/bill date when no due date).'};
 }
 const RH_DEF={
- async pl(){ const [inv,bills,exps]=await Promise.all([db.inv.toArray(),db.bills.toArray(),db.exp.toArray()]);
+ async pl(){ const [inv,bills,exps]=await Promise.all([db.inv.toArray(),db.bills.toArray(),db.exp.toArray()]), ret=-(await noteNeg('cn')).filter(i=>rhIn(i.date)).reduce((s,i)=>s+rhBase(i),0), dnr=-(await noteNeg('dn')).filter(i=>rhIn(i.date)).reduce((s,i)=>s+rhBase(i),0);
    const lpt=rhGood(inv).filter(i=>rhIn(i.date)).reduce((s,i)=>s+fN(i.loyPts),0), sales=rhGood(inv).filter(i=>rhIn(i.date)).reduce((s,i)=>s+rhBase(i),0), buy=bills.filter(b=>b.status!=='Cancelled'&&rhIn(b.date)).reduce((s,b)=>s+rhBase(b),0), cat={}; exps.filter(e=>rhIn(e.date)).forEach(e=>{ const k=e.category||'Other'; cat[k]=(cat[k]||0)+fN(e.amount); });
-   const te=Object.values(cat).reduce((a,b)=>a+b,0), gp=sales-lpt-buy, rows=[]; const H=(l,v)=>{ const r=[l,v]; r.b=1; rows.push(r); };
-   H('Operating Income',''); rows.push(['Sales (excluding GST)',sales]); if(lpt) rows.push(['Loyalty points given as discount',-lpt]); H('Total Operating Income',sales-lpt); H('Cost of Goods (Purchases / Bills, excluding GST)',-buy); H('Gross Profit',gp); H('Operating Expenses',''); Object.entries(cat).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>rows.push([k,v])); H('Total Operating Expenses',te); H('Net Profit / Loss',gp-te);
+   const te=Object.values(cat).reduce((a,b)=>a+b,0), gp=sales-ret-lpt-buy+dnr, rows=[]; const H=(l,v)=>{ const r=[l,v]; r.b=1; rows.push(r); };
+   H('Operating Income',''); rows.push(['Sales (excluding GST)',sales]); if(ret) rows.push(['Credit notes (returns and reductions)',-ret]); if(lpt) rows.push(['Loyalty points given as discount',-lpt]); H('Total Operating Income',sales-ret-lpt); H('Cost of Goods (Purchases / Bills'+(dnr?' less debit notes':'')+', excluding GST)',-buy+dnr); H('Gross Profit',gp); H('Operating Expenses',''); Object.entries(cat).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>rows.push([k,v])); H('Total Operating Expenses',te); H('Net Profit / Loss',gp-te);
    return {cols:[['Account','t'],['Total','n']],rows,note:'Accrual basis: invoices and bills by document date. Stock movement is not valued here.'}; },
  async cashflow(){ const {pr,pm}=await rhPaid(), exps=(await db.exp.toArray()).filter(e=>rhIn(e.date)), rin=pr.filter(p=>rhIn(p.date)), rout=pm.filter(p=>rhIn(p.date)); const M=k=>(k||'').slice(0,7); const ms=dbMonths([...rin.map(p=>M(p.date)),...rout.map(p=>M(p.date)),...exps.map(e=>M(e.date))]); let run=0;
    const rows=ms.map(m=>{ const a=rin.filter(p=>M(p.date)===m).reduce((s,p)=>s+fN(p.amount),0), b=rout.filter(p=>M(p.date)===m).reduce((s,p)=>s+fN(p.amount),0), c=exps.filter(e=>M(e.date)===m).reduce((s,e)=>s+fN(e.amount),0); run+=a-b-c; return [dbMon(m),a,b,c,a-b-c,run]; });
    return {cols:[['Month','t'],['Received from customers','n'],['Paid to vendors','n'],['Expenses','n'],['Net cash flow','n'],['Cumulative','n']],rows,sumCols:[1,2,3,4],note:'Cash basis: money actually received and paid (opening balance not included).'}; },
- async sbc(){ const g={}; rhGood(await db.inv.toArray()).filter(i=>rhIn(i.date)).forEach(i=>{ const k=i.custName||'—',o=g[k]=g[k]||[0,0,0]; o[0]++; o[1]+=rhBase(i); o[2]+=fN(i.total); }); return {cols:[['Customer','t'],['Invoice count','q'],['Sales','n'],['Sales with tax','n']],rows:Object.entries(g).sort((a,b)=>b[1][2]-a[1][2]).map(([k,o])=>[k,...o]),tot:true}; },
+ async sbc(){ const g={}; rhGood(await invNet()).filter(i=>rhIn(i.date)).forEach(i=>{ const k=i.custName||'—',o=g[k]=g[k]||[0,0,0]; if(!i.isNote) o[0]++; o[1]+=rhBase(i); o[2]+=fN(i.total); }); return {cols:[['Customer','t'],['Invoice count','q'],['Sales','n'],['Sales with tax','n']],rows:Object.entries(g).sort((a,b)=>b[1][2]-a[1][2]).map(([k,o])=>[k,...o]),tot:true}; },
  async invd(){ const {pi}=await rhPaid(); const rows=(await db.inv.toArray()).filter(i=>i.status!=='Cancelled'&&rhIn(i.date)).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||String(a.invNo).localeCompare(String(b.invNo),undefined,{numeric:true})).map(i=>{ const p=Math.min(fN(i.total),pi[i.id]||0); return [dpDMY(i.date),i.invNo,i.custName||'',i.status||'',rhBase(i),fN(i.taxAmt),fN(i.total),p,fN(i.total)-p]; }); return {cols:[['Date','t'],['Invoice#','t'],['Customer','t'],['Status','t'],['Taxable','n'],['GST','n'],['Total','n'],['Received','n'],['Balance','n']],rows,sumCols:[4,5,6,7,8]}; },
- async hsn(){ const g={}; rhGood(await db.inv.toArray()).filter(i=>rhIn(i.date)).forEach(i=>(i.rows||[]).forEach(r=>{ const t=fN(r.tax), b=(r.baseAmt!=null&&r.baseAmt!=='')?fN(r.baseAmt):fN(r.qty)*fN(r.rate), a=(r.amt!=null&&r.amt!=='')?fN(r.amt):b*(1+t/100); const k=(r.hsn||'—')+'|'+t+'|'+(r.unit||''); const o=g[k]=g[k]||[r.hsn||'—',r.unit||'',t,0,0,0,0]; o[3]+=fN(r.qty); o[4]+=b; o[5]+=a-b; o[6]+=a; }));
+ async hsn(){ const g={}; rhGood(await invNet()).filter(i=>rhIn(i.date)).forEach(i=>(i.rows||[]).forEach(r=>{ const t=fN(r.tax), b=(r.baseAmt!=null&&r.baseAmt!=='')?fN(r.baseAmt):fN(r.qty)*fN(r.rate), a=(r.amt!=null&&r.amt!=='')?fN(r.amt):b*(1+t/100); const k=(r.hsn||'—')+'|'+t+'|'+(r.unit||''); const o=g[k]=g[k]||[r.hsn||'—',r.unit||'',t,0,0,0,0]; o[3]+=fN(r.qty); o[4]+=b; o[5]+=a-b; o[6]+=a; }));
    return {cols:[['HSN','t'],['Unit','t'],['GST %','q'],['Qty','q'],['Taxable value','n'],['GST amount','n'],['Total','n']],rows:Object.values(g).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),sumCols:[4,5,6],note:'Useful for GSTR-1 table 12 (HSN summary).'}; },
- async cbs(){ const {pi,pr}=await rhPaid(), cs=await db.customers.toArray(), inv=rhGood(await db.inv.toArray()), rows=[]; for(const c of cs){ const mine=inv.filter(i=>i.customerId===c.id); if(!mine.length) continue; const billed=mine.reduce((s,i)=>s+fN(i.total),0), bal=mine.reduce((s,i)=>s+Math.max(0,fN(i.total)-(pi[i.id]||0)),0), rec=pr.filter(p=>p.customerId===c.id).reduce((s,p)=>s+fN(p.amount),0), adv=await prAdvAvail(c.id,null); rows.push([c.name,billed,rec,bal,Math.max(0,adv)]); } return {cols:[['Customer','t'],['Billed','n'],['Received','n'],['Balance receivable','n'],['Unused advance','n']],rows:rows.sort((a,b)=>b[3]-a[3]),tot:true,note:'Balance = unpaid invoices. Unused advance shown separately.'}; },
+ async cbs(){ const {pi,pr}=await rhPaid(), cs=await db.customers.toArray(), inv=rhGood(await invNet()), rows=[]; for(const c of cs){ const mine=inv.filter(i=>i.customerId===c.id); if(!mine.length) continue; const billed=mine.reduce((s,i)=>s+fN(i.total),0), bal=mine.reduce((s,i)=>s+Math.max(0,fN(i.total)-(pi[i.id]||0)),0), rec=pr.filter(p=>p.customerId===c.id).reduce((s,p)=>s+fN(p.amount),0), adv=await prAdvAvail(c.id,null); rows.push([c.name,billed,rec,bal,Math.max(0,adv)]); } return {cols:[['Customer','t'],['Billed','n'],['Received','n'],['Balance receivable','n'],['Unused advance','n']],rows:rows.sort((a,b)=>b[3]-a[3]),tot:true,note:'Balance = unpaid invoices. Unused advance shown separately.'}; },
  async aras(){ return rhAging('ar'); }, async apas(){ return rhAging('ap'); },
- async payr(){ const {pr}=await rhPaid(), g={}; pr.filter(p=>rhIn(p.date)).forEach(p=>{ const k=(p.refNo||'id'+p.id)+'|'+p.customerId, o=g[k]=g[k]||{d:p.date,n:p.refNo||'',c:p.custName||'',m:p.mode||'',u:p.txnRef||'',inv:[],a:0,t:0}; o.a+=fN(p.amount); o.t+=fN(p.tdsAmt); if(p.invRef) o.inv.push(p.invRef); }); return {cols:[['Date','t'],['Receipt#','t'],['Customer','t'],['Mode','t'],['UTR / Ref','t'],['Against invoices','t'],['Amount','n'],['TDS','n']],rows:Object.values(g).sort((a,b)=>(a.d||'').localeCompare(b.d||'')).map(o=>[dpDMY(o.d),o.n,o.c,o.m,o.u,[...new Set(o.inv)].join(', '),o.a,o.t]),sumCols:[6,7]}; },
+ async payr(){ const {pr}=await rhPaid(), g={}; pr.filter(p=>rhIn(p.date)&&(!p.cnId||fN(p.amount))).forEach(p=>{ const k=(p.refNo||'id'+p.id)+'|'+p.customerId, o=g[k]=g[k]||{d:p.date,n:p.refNo||'',c:p.custName||'',m:p.mode||'',u:p.txnRef||'',inv:[],a:0,t:0}; o.a+=fN(p.amount); o.t+=fN(p.tdsAmt); if(p.invRef) o.inv.push(p.invRef); }); return {cols:[['Date','t'],['Receipt#','t'],['Customer','t'],['Mode','t'],['UTR / Ref','t'],['Against invoices','t'],['Amount','n'],['TDS','n']],rows:Object.values(g).sort((a,b)=>(a.d||'').localeCompare(b.d||'')).map(o=>[dpDMY(o.d),o.n,o.c,o.m,o.u,[...new Set(o.inv)].join(', '),o.a,o.t]),sumCols:[6,7]}; },
  async tds(){ const {pr}=await rhPaid(), g={}; pr.filter(p=>rhIn(p.date)&&fN(p.tdsAmt)>0).forEach(p=>{ const k=(p.custName||'—')+'|'+(p.tdsSec||''), o=g[k]=g[k]||[p.custName||'—',p.tdsSec||'',0,0]; o[2]++; o[3]+=fN(p.tdsAmt); }); return {cols:[['Customer','t'],['Section','t'],['Entries','q'],['TDS deducted','n']],rows:Object.values(g).sort((a,b)=>b[3]-a[3]),sumCols:[3],note:'TDS credit to claim (Form 26AS) — match with customers\' deductions.'}; },
  async vbs(){ const {pb}=await rhPaid(), g={}; (await db.bills.toArray()).filter(b=>b.status!=='Cancelled').forEach(b=>{ const k=b.vendorName||'—',o=g[k]=g[k]||[0,0,0]; o[0]+=fN(b.total); o[1]+=Math.min(fN(b.total),pb[b.id]||0); o[2]+=Math.max(0,fN(b.total)-(pb[b.id]||0)); }); return {cols:[['Vendor','t'],['Billed','n'],['Paid','n'],['Balance payable','n']],rows:Object.entries(g).sort((a,b)=>b[1][2]-a[1][2]).map(([k,o])=>[k,...o]),tot:true}; },
  async billd(){ const {pb}=await rhPaid(); const rows=(await db.bills.toArray()).filter(b=>b.status!=='Cancelled'&&rhIn(b.date)).sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(b=>{ const p=Math.min(fN(b.total),pb[b.id]||0); return [dpDMY(b.date),b.billNo||'',b.vendorName||'',dpDMY(b.dueDate),rhBase(b),fN(b.taxAmt),fN(b.total),p,fN(b.total)-p]; }); return {cols:[['Date','t'],['Bill#','t'],['Vendor','t'],['Due','t'],['Taxable','n'],['GST','n'],['Total','n'],['Paid','n'],['Balance','n']],rows,sumCols:[4,5,6,7,8]}; },
- async paym(){ const {pm}=await rhPaid(); return {cols:[['Date','t'],['Payment#','t'],['Vendor','t'],['Bill','t'],['Mode','t'],['Ref','t'],['Amount','n'],['TDS','n']],rows:pm.filter(p=>rhIn(p.date)).sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(p=>[dpDMY(p.date),p.refNo||'',p.vendorName||'',p.billRef||'',p.mode||'',p.txnRef||'',fN(p.amount),fN(p.tdsAmt)]),sumCols:[6,7]}; },
- async pbv(){ const g={}; (await db.bills.toArray()).filter(b=>b.status!=='Cancelled'&&rhIn(b.date)).forEach(b=>{ const k=b.vendorName||'—',o=g[k]=g[k]||[0,0,0]; o[0]++; o[1]+=rhBase(b); o[2]+=fN(b.total); }); return {cols:[['Vendor','t'],['Bill count','q'],['Purchases','n'],['Purchases with tax','n']],rows:Object.entries(g).sort((a,b)=>b[1][2]-a[1][2]).map(([k,o])=>[k,...o]),tot:true}; },
+ async paym(){ const {pm}=await rhPaid(); return {cols:[['Date','t'],['Payment#','t'],['Vendor','t'],['Bill','t'],['Mode','t'],['Ref','t'],['Amount','n'],['TDS','n']],rows:pm.filter(p=>rhIn(p.date)&&(!p.cnId||fN(p.amount))).sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(p=>[dpDMY(p.date),p.refNo||'',p.vendorName||'',p.billRef||'',p.mode||'',p.txnRef||'',fN(p.amount),fN(p.tdsAmt)]),sumCols:[6,7]}; },
+ async pbv(){ const g={}; (await billNet()).filter(b=>b.status!=='Cancelled'&&rhIn(b.date)).forEach(b=>{ const k=b.vendorName||'—',o=g[k]=g[k]||[0,0,0]; if(!b.isNote) o[0]++; o[1]+=rhBase(b); o[2]+=fN(b.total); }); return {cols:[['Vendor','t'],['Bill count','q'],['Purchases','n'],['Purchases with tax','n']],rows:Object.entries(g).sort((a,b)=>b[1][2]-a[1][2]).map(([k,o])=>[k,...o]),tot:true}; },
  async exc(){ const g={}; (await db.exp.toArray()).filter(e=>rhIn(e.date)).forEach(e=>{ const k=e.category||'Other',o=g[k]=g[k]||[0,0]; o[0]++; o[1]+=fN(e.amount); }); return {cols:[['Category','t'],['Entries','q'],['Amount','n']],rows:Object.entries(g).sort((a,b)=>b[1][1]-a[1][1]).map(([k,o])=>[k,...o]),tot:true}; },
  async exd(){ return {cols:[['Date','t'],['Category','t'],['Description','t'],['Vendor','t'],['Mode','t'],['Amount','n']],rows:(await db.exp.toArray()).filter(e=>rhIn(e.date)).sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(e=>[dpDMY(e.date),e.category||'',e.description||'',e.vendor||'',e.mode||'',fN(e.amount)]),sumCols:[5]}; },
  async invval(){ const rows=(await db.items.toArray()).filter(i=>fN(i.stock)!==0||fN(i.costPrice)>0).sort((a,b)=>a.name.localeCompare(b.name)).map(i=>[i.name,i.unit||'',fN(i.stock),fN(i.costPrice),fN(i.stock)*fN(i.costPrice)]); return {cols:[['Item','t'],['Unit','t'],['Stock on hand','q'],['Cost price','n'],['Stock value','n']],rows,sumCols:[4],noDate:1,note:'Valued at item cost price (current stock; date filter not applied).'}; }
@@ -7062,7 +7116,7 @@ const RH_DEF={
    Sales = taxable value (excl. GST) of invoices that are not Draft/Cancelled; invoice-level discount spread over its lines.
    Cost of goods per line = the processing batch's cost per unit when the line has a batch, else the item's average cost price. ── */
 async function misLines(){
-  const [inv,items,adj]=await Promise.all([db.inv.toArray(),db.items.toArray(),db.adj.toArray()]);
+  const [inv,items,adj]=await Promise.all([invNet(),db.items.toArray(),db.adj.toArray()]);
   const IT={},BY={},BC={}; items.forEach(i=>{ IT[i.id]=i; BY[String(i.name||'').trim().toLowerCase()]=i; });
   adj.forEach(a=>{ if(a.adjType==='Conversion'&&a.role!=='in'&&a.batch&&fN(a.price)>0) BC[a.itemId+'|'+a.batch]=fN(a.price); });
   const L=[], miss=new Set();
@@ -7072,10 +7126,10 @@ async function misLines(){
     rows.forEach((r,k)=>{ const it=(r.itemId&&IT[r.itemId])||BY[String(r.desc||r.itemName||'').trim().toLowerCase()]||null, q=fN(r.qty); let uc=0,src='';
       if(it&&r.batch&&BC[it.id+'|'+r.batch]){ uc=BC[it.id+'|'+r.batch]; src='batch'; } else if(it&&fN(it.costPrice)>0){ uc=fN(it.costPrice); src='avg'; }
       const nm=it?it.name:(String(r.desc||r.itemName||'').trim()||'—'); if(!src&&q) miss.add(nm);
-      L.push({inv:i,date:i.date||'',cust:i.custName||'—',item:nm,unit:r.unit||(it&&it.unit)||'',qty:q,sale:lb[k]*f,cost:q*uc,src}); }); });
+      L.push({inv:i,date:i.date||'',cust:i.custName||'—',item:nm,unit:r.unit||(it&&it.unit)||'',qty:q,sale:lb[k]*f,cost:i.isNote&&!i.noteStock?0:q*uc,src}); }); });
   return {L,miss:[...miss]};
 }
-function misGroup(L,key){ const g={}; L.forEach(l=>{ const k=key(l), o=g[k]=g[k]||{k,unit:new Set(),qty:0,sale:0,cost:0,docs:new Set()}; o.unit.add(l.unit); o.qty+=l.qty; o.sale+=l.sale; o.cost+=l.cost; o.docs.add(l.inv.id); }); return Object.values(g).sort((a,b)=>(b.sale-b.cost)-(a.sale-a.cost)); }
+function misGroup(L,key){ const g={}; L.forEach(l=>{ const k=key(l), o=g[k]=g[k]||{k,unit:new Set(),qty:0,sale:0,cost:0,docs:new Set()}; o.unit.add(l.unit); o.qty+=l.qty; o.sale+=l.sale; o.cost+=l.cost; if(!l.inv.isNote) o.docs.add(l.inv.id); }); return Object.values(g).sort((a,b)=>(b.sale-b.cost)-(a.sale-a.cost)); }
 const misPct=(p,s)=>s?p/s*100:null;
 const misMon=k=>['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+k.slice(5)-1]+'\u00a0'+k.slice(0,4);
 function misNote(m){ return 'Sales = taxable value (excluding GST) of all invoices except Draft and Cancelled. Cost of goods = the processing batch cost when the invoice line has a batch, otherwise the item\'s average cost price. Free / promotional DCs are not included.'+(m.length?' No cost price for: '+m.slice(0,8).join(', ')+(m.length>8?' and '+(m.length-8)+' more':'')+' — counted as full profit until a cost price is added to the item.':''); }
@@ -7094,7 +7148,7 @@ const RH_MIS={
    return {cols:[['Item','t'],['Unit','t'],['Qty sold','q'],['Sales (excl. GST)','n'],['Cost of goods','n'],['Gross profit','n'],['Margin %','p']],rows,sumCols:[3,4,5],totCalc:{6:t=>misPct(t[5],t[3])},note:misNote(miss)}; },
  async pbc(){ const {L,miss}=await misLines(); const rows=misGroup(L,l=>l.cust).map(o=>{ const p=o.sale-o.cost; return [o.k,o.docs.size,o.sale,o.cost,p,misPct(p,o.sale)]; });
    return {cols:[['Customer','t'],['Invoices','q'],['Sales (excl. GST)','n'],['Cost of goods','n'],['Gross profit','n'],['Margin %','p']],rows,sumCols:[1,2,3,4],totCalc:{5:t=>misPct(t[4],t[2])},note:misNote(miss)}; },
- async mom(){ const [{L,miss},bills,exps,pr]=await Promise.all([misLines(),db.bills.toArray(),db.exp.toArray(),db.payR.toArray()]);
+ async mom(){ const [{L,miss},bills,exps,pr]=await Promise.all([misLines(),billNet(),db.exp.toArray(),db.payR.toArray()]);
    const M=d=>(d||'').slice(0,7), g={}, o=m=>g[m]=g[m]||{s:0,c:0,b:0,e:0,r:0};
    L.forEach(l=>{ const x=o(M(l.date)); x.s+=l.sale; x.c+=l.cost; });
    bills.filter(b=>b.status!=='Cancelled'&&rhIn(b.date)).forEach(b=>{ o(M(b.date)).b+=rhBase(b); });
@@ -7124,7 +7178,7 @@ Object.assign(RH_MIS,{
      return [dpDMY(a.date),a.convNo||'',(mo.map(o=>o.name).join(', ')||'—'),inQ,mq,a.mainPct!=null?fN(a.mainPct):misPct(mq,inQ),a.wastePct!=null?fN(a.wastePct):misPct(wq,inQ),tc,mo.length?fN(mo[0].price):null]; });
    return {cols:[['Date','t'],['Batch','t'],['Main product','t'],['Input qty','q'],['Main qty','q'],['Yield','p'],['Waste %','p'],['Total cost','n'],['Cost / unit','n']],rows,sumCols:[3,4,7],totCalc:{5:t=>misPct(t[4],t[3]),6:t=>A.length?A.reduce((s,a)=>s+fN((a.outs||[]).filter(o=>o.type==='waste').reduce((x,o)=>x+fN(o.qty),0)),0)/t[3]*100:null},
      note:'Input qty = total quantity of items used (see Processing / Packing for the inputs of each batch). Yield = main product qty ÷ input qty. Total cost = cost of items used + processing costs. Cost / unit = the price set for the main product in that batch (input cost + processing − by-product value, ÷ main qty, unless changed by hand). Yield is blank when the inputs are in different units.'}; },
- async ctr(){ const asOf=RH.to||today(), g={}; rhGood(await db.inv.toArray()).filter(i=>i.date&&i.date<=asOf).forEach(i=>{ const k=i.custName||'—', o=g[k]=g[k]||{k,first:i.date,last:i.date,np:0,sp:0}; if(i.date<o.first) o.first=i.date; if(i.date>o.last) o.last=i.date; if(rhIn(i.date)){ o.np++; o.sp+=rhBase(i); } });
+ async ctr(){ const asOf=RH.to||today(), g={}; rhGood(await invNet()).filter(i=>i.date&&i.date<=asOf).forEach(i=>{ const k=i.custName||'—', o=g[k]=g[k]||{k,first:i.date,last:i.date,np:0,sp:0}; if(i.isNote){ if(rhIn(i.date)) o.sp+=rhBase(i); return; } if(i.date<o.first) o.first=i.date; if(i.date>o.last) o.last=i.date; if(rhIn(i.date)){ o.np++; o.sp+=rhBase(i); } });
    const L=Object.values(g).sort((a,b)=>b.sp-a.sp||b.last.localeCompare(a.last)), tot=L.reduce((s,o)=>s+o.sp,0), C={New:0,Repeat:0,Stopped:0}; let cum=0;
    const rows=L.map(o=>{ const d=misDays(o.last,asOf), st=d>60?'Stopped':misDays(o.first,asOf)<=60?'New':'Repeat'; C[st]++; cum+=o.sp; return [o.k,st==='Stopped'?'Stopped buying':st,dpDMY(o.first),dpDMY(o.last),d,o.np,o.sp,misPct(o.sp,tot),misPct(cum,tot)]; });
    const top=n=>misPct(L.slice(0,n).reduce((s,o)=>s+o.sp,0),tot)||0;
@@ -7153,7 +7207,7 @@ Object.assign(RH_MIS,{
     .sort((a,b)=>a[0].localeCompare(b[0])||a[4]-b[4]);
    return {cols:[['Item','t'],['Vendor','t'],['Unit','t'],['Qty','q'],['Avg rate','n'],['Lowest','n'],['Highest','n'],['Last rate','n'],['Last bought','t'],['Change','pc']],rows,
      note:'Rates are per unit, excluding GST, from bills in the chosen dates. Change = last rate against first rate from that vendor. For each item, the cheapest vendor (by average rate) is listed first.'}; },
- async gsts(){ const [inv,bills]=await Promise.all([db.inv.toArray(),db.bills.toArray()]), M=d=>(d||'').slice(0,7), g={}, o=m=>g[m]=g[m]||[0,0,0,0];
+ async gsts(){ const [inv,bills]=await Promise.all([invNet(),billNet()]), M=d=>(d||'').slice(0,7), g={}, o=m=>g[m]=g[m]||[0,0,0,0];
    rhGood(inv).filter(i=>rhIn(i.date)).forEach(i=>{ const x=o(M(i.date)); x[0]+=rhBase(i); x[1]+=fN(i.taxAmt); });
    bills.filter(b=>b.status!=='Cancelled'&&rhIn(b.date)).forEach(b=>{ const x=o(M(b.date)); x[2]+=rhBase(b); x[3]+=fN(b.taxAmt); });
    let cr=0; const rows=dbMonths(Object.keys(g)).map(m=>{ const x=g[m]||[0,0,0,0], av=x[3]+cr, pay=Math.max(0,x[1]-av); cr=Math.max(0,av-x[1]); return [misMon(m),x[0],x[1],x[2],x[3],x[1]-x[3],pay,cr]; });
@@ -7203,7 +7257,7 @@ async function renderReports() {
     rptFrom = `${fy}-04-01`; rptTo = `${fy+1}-03-31`;
   }
   const [invs0, payR0, bills0, payM0, exps0, items2, grns0] = await Promise.all([
-    db.inv.toArray(), db.payR.toArray(), db.bills.toArray(),
+    invNet(), db.payR.toArray(), billNet(),
     db.payM.toArray(), db.exp.toArray(), db.items.toArray(), db.grn.toArray()
   ]);
   const inRange = d => (!rptFrom||d>=rptFrom) && (!rptTo||d<=rptTo);
@@ -7314,7 +7368,7 @@ function setFY(offset=0) {
 
 async function exportRptExcel() { /* Business Summary → one integrated Excel file: a sheet per register, pivots and charts */
   if(!needXLSX()) return; const from=rptFrom, to=rptTo, inR=d=>(!from||(d||'')>=from)&&(!to||(d||'')<=to), D=dpDMY, by=(a,b)=>(a.date||'').localeCompare(b.date||'')||(a.id||0)-(b.id||0);
-  const [invs,bills,exps,items,{pi,pb,pr,pm}]=await Promise.all([db.inv.toArray(),db.bills.toArray(),db.exp.toArray(),db.items.toArray(),rhPaid()]);
+  const [invs,bills,exps,items,{pi,pb,pr,pm}]=await Promise.all([invNet(),billNet(),db.exp.toArray(),db.items.toArray(),rhPaid()]);
   const sal=(await rptInvFilter(invs.filter(i=>i.status!=='Cancelled'&&inR(i.date)))).sort(by), bl=bills.filter(b=>b.status!=='Cancelled'&&inR(b.date)).sort(by);
   const S={'Sales':sal.map(i=>{ const p=Math.min(fN(i.total),pi[i.id]||0); return rr({'Date':D(i.date),'Invoice #':i.invNo||'','Customer':i.custName||'','Status':i.status||'','Taxable':rhBase(i),'GST':fN(i.taxAmt),'Total':fN(i.total),'Paid':p,'Balance':fN(i.total)-p}); }),
     'Purchases':bl.map(b=>{ const p=Math.min(fN(b.total),pb[b.id]||0); return rr({'Date':D(b.date),'Bill #':b.billNo||'','Vendor':b.vendorName||'','Status':b.status||'','Taxable':rhBase(b),'GST':fN(b.taxAmt),'Total':fN(b.total),'Paid':p,'Balance':fN(b.total)-p}); }),
@@ -7330,7 +7384,7 @@ async function exportRptPDF() {
   const from=rptFrom, to=rptTo;
   const inR = d=>(!from||d>=from)&&(!to||d<=to);
   const [invs,bills,payR,payM,exps,items] = await Promise.all([
-    db.inv.toArray(),db.bills.toArray(),db.payR.toArray(),db.payM.toArray(),db.exp.toArray(),db.items.toArray()
+    invNet(),billNet(),db.payR.toArray(),db.payM.toArray(),db.exp.toArray(),db.items.toArray()
   ]);
   const fInvs=await rptInvFilter(invs.filter(i=>i.status!=='Cancelled'&&inR(i.date||'')));
   const fBills=bills.filter(b=>b.status!=='Cancelled'&&inR(b.date||''));
@@ -7659,13 +7713,17 @@ let RPT_CAT='', RPT_TYP='';
 async function rptInvFilter(list){ const out=[]; for(const i of list){ if(!RPT_CAT&&!RPT_TYP){ out.push(i); continue; } const c=await invClass(i); if((!RPT_CAT||c.cat===RPT_CAT)&&(!RPT_TYP||c.typ===RPT_TYP)) out.push(i); } return out; }
 async function invHeading(rec){
   if(rec&&rec.headOverride) return rec.headOverride;
+  let gstin=(rec.custData&&rec.custData.gstin)||'';
+  if(!gstin&&rec.customerId){ const c=await db.customers.get(rec.customerId); gstin=(c&&c.gstin)||''; }
+  return invHeadOf(rec,gstin);
+}
+function invHeadOf(rec,gstin){
+  if(rec&&rec.headOverride) return rec.headOverride;
   const lines=(rec.rows||[]).filter(r=>!r.isShipping && (r.desc||r.itemId||fN(r.qty)*fN(r.rate)>0));
   const hasTax=lines.some(r=>fN(r.tax)>0), hasZero=lines.some(r=>!(fN(r.tax)>0));
   if(!lines.length||(hasTax&&!hasZero)) return 'TAX INVOICE';
   if(!hasTax) return 'BILL OF SUPPLY';
-  let gstin=(rec.custData&&rec.custData.gstin)||'';
-  if(!gstin&&rec.customerId){ const c=await db.customers.get(rec.customerId); gstin=(c&&c.gstin)||''; }
-  return String(gstin).trim()?'TAX INVOICE':'INVOICE-CUM-BILL OF SUPPLY';
+  return String(gstin||'').trim()?'TAX INVOICE':'INVOICE-CUM-BILL OF SUPPLY';
 }
 
 /* Both = the actual document (Invoice / DC / SO) + its actual Packing Slip, as two A5 halves of an A4 landscape sheet */
@@ -7781,7 +7839,7 @@ function payBlockHtml(){
 async function prnPays(type,rec){ if(!(PS.pay||{})[type]) return ''; let doc=rec, L=[]; const all=async f=>(await db.payR.toArray()).filter(f);
   if(type==='so') L=await all(p=>p.soId===rec.id&&!p.invoiceId); else { if(type==='dc') doc=(rec.invoiceId&&await db.inv.get(rec.invoiceId))||(await db.inv.toArray()).find(i=>i.dcId===rec.id); if(!doc||!doc.id) return ''; L=await db.payR.where('invoiceId').equals(doc.id).toArray(); }
   const M=new Map(); let got=0; const add=(l,d,a)=>{ a=fN(a); if(!a) return; got+=a; const k=l+'|'+d; M.set(k,{l,d,a:(M.get(k)||{a:0}).a+a}); };
-  L.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||a.id-b.id).forEach(p=>{ add((type==='so'?'Advance by ':'Paid by ')+(p.mode||'Cash'),p.date||'',p.amount); add('Advance adjusted',p.date||'',p.advAdj); add('TDS deducted',p.date||'',p.tdsAmt); add('Discount / adjustment',p.date||'',p.adjAmt); });
+  L.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||a.id-b.id).forEach(p=>{ add((type==='so'?'Advance by ':'Paid by ')+(p.mode||'Cash'),p.date||'',p.amount); add('Advance adjusted',p.date||'',p.advAdj); add('TDS deducted',p.date||'',p.tdsAmt); add(p.cnId?'Credit note '+(p.refNo||''):'Discount / adjustment',p.date||'',p.adjAmt); });
   if(!M.size) return ''; const row=(a,b,s)=>`<div style="display:flex;gap:16px;justify-content:space-between;${s||''}"><span>${a}</span><span style="min-width:105px;text-align:right">${b}</span></div>`, left=r2(fN(doc.total)-got);
   return `<div class="prn-pay" style="margin-top:6px;min-width:290px;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:12px;line-height:1.6;box-sizing:border-box;page-break-inside:avoid;break-inside:avoid"><div style="font-weight:700;font-size:10.5px;letter-spacing:.04em">${type==='so'?'ADVANCE RECEIVED':'PAYMENT RECEIVED'}${type==='dc'?' — INVOICE '+esc(doc.invNo||''):''}</div>${[...M.values()].map(x=>row(esc(x.l)+(x.d?' <span style="font-size:10.5px">('+x.d+')</span>':''),fmt(x.a))).join('')}${row(left>0.5?'Balance payable':left<-0.5?'Paid extra':'Fully paid',fmt(Math.abs(left)<=0.5?got:Math.abs(left)),'font-weight:800;border-top:1px solid #9ca3af;margin-top:3px;padding-top:3px')}</div>`; }
 async function printDoc(type, id) {
@@ -7950,6 +8008,7 @@ document.addEventListener('click',e=>{
   const dir=th.dataset.dir==='asc'?'desc':'asc';
   [...th.parentNode.children].forEach(x=>{ delete x.dataset.dir; const a=x.querySelector('.sort-arr'); if(a) a.remove(); });
   th.dataset.dir=dir; th.insertAdjacentHTML('beforeend',`<span class="sort-arr">${dir==='asc'?'▲':'▼'}</span>`);
+  if(invBody()===tb){ invSort(idx,dir); return; }
   const keyed=rows.map(r=>({r,k:sortKey(r.cells[idx].textContent)}));
   keyed.sort((a,b)=>{ let c; if(a.k.n!=null&&b.k.n!=null) c=a.k.n-b.k.n; else if(a.k.n!=null) c=-1; else if(b.k.n!=null) c=1; else c=a.k.s.localeCompare(b.k.s,undefined,{numeric:true}); return dir==='asc'?c:-c; });
   const frag=document.createDocumentFragment(); keyed.forEach(x=>frag.appendChild(x.r)); tb.appendChild(frag);
@@ -7970,7 +8029,7 @@ function emptyState(icon, msg) {
     <button class="btn bp" onclick="newForm()"><i class="ti ti-plus"></i> Add New</button></div>`;
 }
 
-const NUM_DOCS=[['qt','QT','Quotation','qtNo','QT-'],['so','SO','Sales Order','soNo','SO-'],['inv','INV','Invoice','invNo','INV-'],['dc','DC','Delivery Challan','dcNo','DC-'],['po','PO','Purchase Order','poNo','PO-'],['grn','GRN','Goods Receipt (GRN)','grnNo','GRN-'],['bills','BILL','Vendor Bill','billNo','BILL-'],['payR','RCP','Payment Received','refNo','RCP-'],['payM','PMT','Payment Made','refNo','PMT-']];
+const NUM_DOCS=[['qt','QT','Quotation','qtNo','QT-'],['so','SO','Sales Order','soNo','SO-'],['inv','INV','Invoice','invNo','INV-'],['cn','CN','Credit Note','no','CN-'],['dn','DN','Debit Note','no','DN-'],['dc','DC','Delivery Challan','dcNo','DC-'],['po','PO','Purchase Order','poNo','PO-'],['grn','GRN','Goods Receipt (GRN)','grnNo','GRN-'],['bills','BILL','Vendor Bill','billNo','BILL-'],['payR','RCP','Payment Received','refNo','RCP-'],['payM','PMT','Payment Made','refNo','PMT-']];
 const numCfg=(table,prefix)=>{ const d=NUM_DOCS.find(x=>x[0]===table); const dp=d?d[4]:(prefix+'-'); const c=(co.num||{})[table];
   if(c) return {prefix:c.prefix!=null?String(c.prefix):dp,digits:Math.max(1,parseInt(c.digits)||4),next:Math.max(1,parseInt(c.next)||1)};
   if(table==='inv') return invCfg();
@@ -7978,7 +8037,7 @@ const numCfg=(table,prefix)=>{ const d=NUM_DOCS.find(x=>x[0]===table); const dp=
 async function nextNo(table, prefix) {
   const c=numCfg(table,prefix), d=NUM_DOCS.find(x=>x[0]===table), fld=d?d[3]:'refNo';
   const norm=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,''), pn=norm(c.prefix);
-  const all=await db[table].toArray(), used=new Set(all.map(r=>norm(r[fld])));
+  const all=['cn','dn'].includes(table)?await noteAll(table):await db[table].toArray(), used=new Set(all.map(r=>norm(r[fld])));
   let max=0; all.forEach(r=>{ const m=String(r[fld]||'').match(/^(.*?)(\d+)$/); if(m&&norm(m[1])===pn) max=Math.max(max,parseInt(m[2],10)); });
   const fmtN=n=>c.prefix+String(n).padStart(c.digits,'0');
   let n=Math.max(max+1,c.next); while(used.has(norm(fmtN(n)))) n++;
@@ -8034,6 +8093,7 @@ async function advHeldFor(rows){ const seen=new Set(); let t=0; for(const r of r
 async function plAdvBar(rows){ if(!plIsC()) return; const out=document.getElementById('plOut'); if(!out||PL.mode!=='pending'||document.getElementById('pl-advbar')) return; const held=_plTbl&&_plTbl.advHeld||0;
   out.insertAdjacentHTML('afterbegin',`<div id="pl-advbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:8px 12px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;font-size:13px"><span>Pending <strong>${fmt(rows.reduce((t,r)=>t+r.bal,0))}</strong> · Unadjusted advance / extra receipts held: <strong>${fmt(held)}</strong> · Net after advance: <strong>${fmt(Math.max(0,rows.reduce((t,r)=>t+r.bal,0)-held))}</strong></span><span style="margin-left:auto"></span><button class="btn btn-sm bp" onclick="advOpen(_plTbl.rows.map(r=>r.d.id))" ${rows.length?'':'disabled'}><i class="ti ti-coin"></i> Adjust advance on ${rows.length} shown invoice(s)</button></div>`); }
 async function editRecord(table, id) {
+  if(['payR','payM'].includes(table)&&id){ const r=await db[table].get(+id); if(r&&r.cnId) return notePrint(r.cnId); }
   formRows = [{desc:'',qty:1,rate:'',tax:'0',amt:0}];
   cur = { ...cur, mode:'form', id };
   const pageMap = { vendors:'vendors', customers:'customers', items:'items',
@@ -8043,19 +8103,22 @@ async function editRecord(table, id) {
   render();
 }
 
+const NOTE_KEY={inv:'cn',bills:'dn'};
 async function deleteRecord(table, id) {
   const labels = { vendors:'vendor', customers:'customer', items:'item', po:'purchase order',
     bills:'bill', grn:'GRN', payM:'payment', qt:'quotation', so:'sales order', inv:'invoice',
     dc:'delivery challan', payR:'payment received', adj:'adjustment', exp:'expense' };
   if(['customers','vendors','items'].includes(table)){ const u=await sbInUse(table,id); if(u){ toast('Cannot delete: this '+labels[table]+' is used on '+u+' document(s). Delete or change those documents first.','error'); return; } }
+  if(['payR','payM'].includes(table)){ const r=await db[table].get(id); if(r&&r.cnId){ toast('This belongs to a credit or debit note. Cancel the note instead','error'); return; } }
+  if(NOTE_KEY[table] && await noteLocked(NOTE_KEY[table],[id],'delete it')) return;
   if(!confirm(`Delete this ${labels[table]||'record'}? This cannot be undone.`)) return;
-  try {
+  try { await db.transaction('rw',db.tables,async()=>{
     // Cascade: reverse stock before deleting GRN
     if(table==='grn') await reverseGRN(id);
     // Cascade: restore stock before deleting Invoice
     if(table==='inv'){ await reverseInvoice(id); const pays=await db.payR.where('invoiceId').equals(id).toArray(); for(const p of pays) await db.payR.delete(p.id); }
     if(table==='dc') await dcStockRelease(id);
-    await db[table].delete(id);
+    await db[table].delete(id); });
     toast('Deleted!','info');
   } catch(e) {
     toast('Delete failed: '+e.message,'error');
@@ -8623,12 +8686,17 @@ const loyIn=(L,c)=>loyCan(L,c)&&(L.who!=='b2c'||!loyB2B(c));   // earns on new b
 const loyMem=(L,c,invs)=>loyIn(L,c)||(loyCan(L,c)&&invs.some(i=>i.loyBack&&loyLive(i)));   // or holds points given to old bills (loyBack)
 const loyLive=i=>!['Draft','Cancelled'].includes(i.status||'Draft');
 const loyPtsOf=(total,pct)=>Math.max(0,Math.floor(fN(total)*fN(pct)/100+1e-6));
-function loyEarn(L,i){ if(!loyLive(i)||(!i.loyBack&&(i.date||'')<L.from)||(L.paidOnly&&i.status!=='Paid')) return 0; return loyPtsOf(i.total,i.loyPct!=null?i.loyPct:L.pct); }
+/* Credit notes reduce the bill's points: it earns on what is left after them, and points used on the returned part go back to the customer.
+   ntT / ntG = credited total and value before discounts, put on the bills only while points are worked out (never saved) */
+async function loyNotes(L,d){ const N=(await noteAll('cn',d)).filter(n=>noteLive(n)&&n.refId); if(!N.length) return L; const M=new Map(); N.sort((a,b)=>+a.key.slice(3)-+b.key.slice(3)).forEach(n=>{ const a=M.get(n.refId)||[]; a.push(n); M.set(n.refId,a); }); L.forEach(i=>{ const a=M.get(i.id); if(a) loyWith(i,a); }); return L; }
+function loyWith(i,a){ i.ntL=a; i.ntT=r2(a.reduce((s,n)=>s+fN(n.total),0)); i.ntG=r2(a.reduce((s,n)=>s+fN(n.sub)+fN(n.taxAmt),0)); return i; }
+const loyUsed=i=>{ const u=fN(i.loyPts), g=r2(fN(i.sub)+fN(i.taxAmt)); if(!u||!fN(i.ntG)||!(g>0)) return u; return g-i.ntG<0.05?0:u-Math.floor(u*i.ntG/g+1e-6); };
+function loyEarn(L,i){ if(!loyLive(i)||(!i.loyBack&&(i.date||'')<L.from)||(L.paidOnly&&i.status!=='Paid')) return 0; return loyPtsOf(fN(i.total)-fN(i.ntT),i.loyPct!=null?i.loyPct:L.pct); }
 function loySum(L,c,invs,skip){ const o={open:Math.floor(fN(c&&c.loyOpen)),earned:0,used:0,adj:0,bal:0,rule:loyIn(L,c),member:loyMem(L,c,invs)}; if(!o.member) return {...o,open:0};
-  invs.forEach(i=>{ if(i.id===skip||!loyLive(i)) return; if(o.rule||i.loyBack) o.earned+=loyEarn(L,i); o.used+=fN(i.loyPts); });
+  invs.forEach(i=>{ if(i.id===skip||!loyLive(i)) return; if(o.rule||i.loyBack) o.earned+=loyEarn(L,i); o.used+=loyUsed(i); });
   o.adj=(c.loyAdj||[]).reduce((t,a)=>t+fN(a.pts),0); o.bal=o.open+o.earned+o.adj-o.used; return o; }
-async function loyStat(cid,skip){ const L=await loyLoad(), c=cid?await db.customers.get(+cid):null; if(!c) return loySum(L,null,[]); return loySum(L,c,await db.inv.where('customerId').equals(c.id).toArray(),skip||null); }
-async function loyAll(d){ const L=await loyLoad(d), [cs,inv]=await Promise.all([d.customers.toArray(),d.inv.toArray()]), by={}; inv.forEach(i=>{ (by[i.customerId]=by[i.customerId]||[]).push(i); }); return cs.map(c=>({c,s:loySum(L,c,by[c.id]||[])})); }
+async function loyStat(cid,skip){ const L=await loyLoad(), c=cid?await db.customers.get(+cid):null; if(!c) return loySum(L,null,[]); return loySum(L,c,await loyNotes(await db.inv.where('customerId').equals(c.id).toArray()),skip||null); }
+async function loyAll(d){ const L=await loyLoad(d), [cs,inv]=await Promise.all([d.customers.toArray(),d.inv.toArray()]), by={}; await loyNotes(inv,d); inv.forEach(i=>{ (by[i.customerId]=by[i.customerId]||[]).push(i); }); return cs.map(c=>({c,s:loySum(L,c,by[c.id]||[])})); }
 /* the % in force is kept on each new bill, so changing the % later never changes old bills */
 db.inv.hook('creating',function(pk,o){ if(syApplying||o.loyPct!=null) return; o.loyPct=LOY.on?fN(LOY.pct):0; });
 /* points used on the document being typed (invoice form or POS) — called from calcRows */
@@ -8671,10 +8739,10 @@ async function renderLoyaltyPage(){
 }
 /* ── points for invoices already raised, which have none yet: choose who and when, see every customer, then add ── */
 const LYO={who:'all',from:'',to:'',pct:1,off:new Set(),L:[],cfg:null,busy:false};
-async function loyOldFind(){ const L=LYO.cfg=await loyLoad(), [cs,inv]=await Promise.all([db.customers.toArray(),db.inv.toArray()]), C=new Map(cs.map(c=>[c.id,c])), M=new Map();
+async function loyOldFind(){ const L=LYO.cfg=await loyLoad(), [cs,inv]=await Promise.all([db.customers.toArray(),db.inv.toArray()]), C=new Map(cs.map(c=>[c.id,c])), M=new Map(); await loyNotes(inv);
   inv.forEach(i=>{ const c=C.get(i.customerId), d=i.date||''; if(!loyLive(i)||i.loyBack||!loyCan(L,c)||d<LYO.from||d>LYO.to||(LYO.who==='b2c'&&loyB2B(c))||(LYO.who==='b2b'&&!loyB2B(c))) return;
     if(loyIn(L,c)&&d>=L.from&&fN(i.loyPct!=null?i.loyPct:L.pct)>0) return;   // already earns by the rules
-    const p=loyPtsOf(i.total,LYO.pct); if(!p) return; const g=M.get(c.id)||{c,ids:[],pts:0,wait:0,wn:0}; M.set(c.id,g); g.ids.push(i.id); if(L.paidOnly&&i.status!=='Paid'){ g.wait+=p; g.wn++; } else g.pts+=p; });
+    const p=loyPtsOf(fN(i.total)-fN(i.ntT),LYO.pct); if(!p) return; const g=M.get(c.id)||{c,ids:[],pts:0,wait:0,wn:0}; M.set(c.id,g); g.ids.push(i.id); if(L.paidOnly&&i.status!=='Paid'){ g.wait+=p; g.wn++; } else g.pts+=p; });
   LYO.L=[...M.values()].sort((a,b)=>b.pts+b.wait-a.pts-a.wait); LYO.given=inv.filter(i=>i.loyBack).length; }
 async function loyOldOpen(){ const L=await loyLoad(); if(!L.on){ toast('Turn on the loyalty programme and save the rules first','error'); return; }
   Object.assign(LYO,{who:L.who==='b2c'?'b2c':'all',from:curFY.slice(0,4)+'-04-01',to:today(),pct:fN(L.pct),off:new Set(),busy:false});
@@ -8695,7 +8763,7 @@ function loyOldDraw(){ const o=document.getElementById('lyo-out'); if(!o) return
 async function loyOldSave(){ if(LYO.busy) return; LYO.busy=true; try{ const was=loyOldSum(); await loyOldFind(); const S=loyOldSum(); if(S.n!==was.n||S.p!==was.p){ loyOldDraw(); toast('The invoices changed. Check the list and press Add again.','warn'); return; } if(!S.n) return;
     await db.transaction('rw',db.inv,async()=>{ for(const g of LYO.L) if(!LYO.off.has(g.c.id)) for(const id of g.ids){ const i=await db.inv.get(id); if(i&&!i.loyBack) await db.inv.update(id,{loyBack:true,loyWas:i.loyPct!=null?i.loyPct:null,loyPct:LYO.pct}); } });
     loyClose(); toast(loyN(S.p)+' points added for '+S.c+' customer'+(S.c===1?'':'s')); render(); }catch(e){ console.error(e); toast('Not added: '+e.message,'error'); } finally{ LYO.busy=false; } }
-async function loyOldUndo(){ if(LYO.busy) return; LYO.busy=true; try{ const L=await loyLoad(), B=(await db.inv.toArray()).filter(i=>i.loyBack), by={}; B.forEach(i=>(by[i.customerId]=by[i.customerId]||[]).push(i)); let neg=0, pts=0;
+async function loyOldUndo(){ if(LYO.busy) return; LYO.busy=true; try{ const L=await loyLoad(), B=(await loyNotes(await db.inv.toArray())).filter(i=>i.loyBack), by={}; B.forEach(i=>(by[i.customerId]=by[i.customerId]||[]).push(i)); let neg=0, pts=0;
     for(const cid in by){ const s=await loyStat(+cid), p=by[cid].reduce((t,i)=>t+loyEarn(L,i),0); pts+=p; if(s.bal-p<0) neg++; }
     if(!confirm('Take back '+loyN(pts)+' points that were added to '+B.length+' old invoice(s)?'+(neg?'\n\n'+neg+' customer(s) have already used some of them, so their balance will be below zero.':''))) return;
     await db.transaction('rw',db.inv,async()=>{ for(const i of B) await db.inv.update(i.id,{loyBack:false,loyPct:i.loyWas!=null?i.loyWas:null,loyWas:null}); });
@@ -8708,9 +8776,9 @@ async function loySaveCfg(){ const old=await loyLoad(), pct=fN(v('ly-pct')), fro
   const n={key:'loy',on:document.getElementById('ly-on').checked,pct,from,who:v('ly-who'),paidOnly:document.getElementById('ly-paid').checked};
   if(pct!==fN(old.pct)) for(const i of await db.inv.toArray()) if(i.loyPct==null&&(i.date||'')>=old.from) await db.inv.update(i.id,{loyPct:fN(old.pct)});
   await db.settings.put(n); await loyLoad(); toast('Loyalty rules saved'); render(); }
-async function loyRows(id){ const L=await loyLoad(), c=await db.customers.get(id), inv=(await db.inv.where('customerId').equals(id).toArray()).filter(loyLive), E=[], rule=loyIn(L,c); if(!loyMem(L,c,inv)) return {c,E:[],bal:0};
+async function loyRows(id){ const L=await loyLoad(), c=await db.customers.get(id), inv=(await loyNotes(await db.inv.where('customerId').equals(id).toArray())).filter(loyLive), E=[], rule=loyIn(L,c); if(!loyMem(L,c,inv)) return {c,E:[],bal:0};
   if(fN(c.loyOpen)) E.push({d:'',t:'Brought from previous year',p:Math.floor(fN(c.loyOpen))});
-  inv.forEach(i=>{ const e=rule||i.loyBack?loyEarn(L,i):0, u=fN(i.loyPts); if(u) E.push({d:i.date||'',t:'Used on bill '+(i.invNo||''),no:i.invNo,p:-u,k:i.id}); if(e) E.push({d:i.date||'',t:'Earned on bill '+(i.invNo||'')+' ('+fmt(i.total)+')',no:i.invNo,p:e,k:i.id+.5}); });
+  inv.forEach(i=>{ const N=i.ntL||[], o={...i,ntT:0,ntG:0}, can=rule||i.loyBack, e=can?loyEarn(L,o):0, u=fN(i.loyPts); { let e0=e, u0=u; N.forEach((n,j)=>{ const w=loyWith({...i},N.slice(0,j+1)), e1=can?loyEarn(L,w):0, u1=loyUsed(w); if(e0>e1) E.push({d:n.date||'',t:'Taken back, credit note '+n.no+' on bill '+(i.invNo||''),no:n.no,p:e1-e0,k:1e8+j}); if(u0>u1) E.push({d:n.date||'',t:'Used points given back, credit note '+n.no,no:n.no,p:u0-u1,k:1e8+j+.5}); e0=e1; u0=u1; }); } if(u) E.push({d:i.date||'',t:'Used on bill '+(i.invNo||''),no:i.invNo,p:-u,k:i.id}); if(e) E.push({d:i.date||'',t:'Earned on bill '+(i.invNo||'')+' ('+fmt(i.total)+')',no:i.invNo,p:e,k:i.id+.5}); });
   (c.loyAdj||[]).forEach(a=>E.push({d:a.date||'',t:(fN(a.pts)<0?'Removed':'Added')+(a.note?' — '+a.note:''),p:fN(a.pts),k:Infinity}));
   E.sort((a,b)=>a.d.localeCompare(b.d)||(a.k||0)-(b.k||0)); let r=0; E.forEach(e=>{ r+=e.p; e.b=r; }); return {c,E,bal:r}; }
 /* Customer Ledger → Loyalty points tab (screen, print, PDF and Excel all use this) */
@@ -8904,7 +8972,7 @@ async function posReceiptHtml(id,w){ const so=id<0, r=await posRec(id); if(!r) r
   const inter=!!(c.pos||c.state)&&String(c.pos||c.state).trim().toLowerCase()!==String(co.state||'').trim().toLowerCase(), G={}; let save=0; const mode=detectGstMode(r);
   const rows=(r.rows||[]).map(x=>{ const t=fN(x.tax), base=fN(x.baseAmt), a=base*(1+t/100), q=fN(x.qty)||1, u=a/q, d=fN(x.discPct), list=mode==='incl'?fN(x.rate):fN(x.rate)*(1+t/100), ref=Math.max(fN(x.mrp),list); if(ref>u) save+=(ref-u)*q; if(t>0){ const g=G[t]=G[t]||{b:0,x:0}; g.b+=base; g.x+=base*t/100; }
     return `<tr><td colspan="3" class="i">${esc(rowItemName(x)||'—')}</td></tr><tr><td>${fmtQty(x.qty)} ${esc(/^[0-9.\s]*$/.test(String(x.unit||''))?'':x.unit)} × ${n2(list)}${d>0?' (−'+r2(d)+'%)':''}</td><td></td><td class="n">${n2(a)}</td></tr>`; }).join('');
-  const T=(a,b,k)=>`<div class="t ${k||''}"><span>${a}</span><span>${b}</span></div>`, ro=r2(fN(r.total)-fN(r.sub)-fN(r.taxAmt)+fN(r.loyPts)), earn=s.member&&(s.rule||r.loyBack)?loyEarn(L,r):0;
+  const T=(a,b,k)=>`<div class="t ${k||''}"><span>${a}</span><span>${b}</span></div>`, ro=r2(fN(r.total)-fN(r.sub)-fN(r.taxAmt)+fN(r.loyPts)), earn=s.member&&(s.rule||r.loyBack)?loyEarn(L,so?r:(await loyNotes([r]))[0]):0;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(r.invNo)}</title><style>${rupeeFontCss()}*{box-sizing:border-box;margin:0;padding:0}body{width:${w}mm;padding:3mm ${w<70?2:4}mm 6mm;font:${w<70?10.5:12}px/1.4 SBRupee,Arial,sans-serif;color:#000;background:#fff}h1{font-size:1.25em;line-height:1.25}.c{text-align:center}hr{border:0;border-top:1px dashed #000;margin:6px 0}table{width:100%;border-collapse:collapse}td{vertical-align:top}.n{text-align:right;white-space:nowrap}.i{font-weight:700;padding-top:3px}.t{display:flex;justify-content:space-between;gap:8px}.b{font-size:1.35em;font-weight:700}.s{font-size:.9em}</style></head><body>
    <div class="c"><h1>${esc(co.name)}</h1><div class="s">${esc([co.addr,co.city,co.pin].filter(Boolean).join(', '))}<br>Ph: ${esc(co.phone||'')}${co.gstin?'<br>GSTIN: '+esc(co.gstin):''}${coExtraHtml()}</div></div><hr>
    <div class="c"><b>${esc(head)}</b></div><div class="t"><span>${so?'Order':'Bill'}: <b>${esc(r.invNo)}</b></span><span>${prnD(r.date)}${prnT(r,'rcp')}</span></div>${c.walkin?'':`<div>Customer: ${esc(r.custName)}${c.phone?' · '+esc(c.phone):''}</div>${c.gstin?`<div>GSTIN: ${esc(c.gstin)}</div>`:''}`}${inter?`<div>Place of supply: ${esc(c.pos||c.state)}</div>`:''}${so&&r.shipDate?`<div>Delivery date: ${prnD(r.shipDate)}</div>`:''}<hr>
@@ -9471,6 +9539,7 @@ function lbBulk(){ lbOpen([...document.querySelectorAll('.item-chk:checked')].ma
         const t=td.textContent.trim(), ctl=td.querySelector('input,select,button,img'); if(!ctl&&(t===''||t==='—'||(h==='Paid'&&/^₹0\.00$/.test(t)))){ td.classList.add('m-nil'); return; }
         if(/^(Next due|Buying pattern|City|GST Type)$/i.test(h)) td.classList.add('m-w6'); if(h&&(!r||r==='m-hid'||(r==='m-a'&&!/^(Total|Amount)/i.test(h))||(r==='m-s'&&h==='Stock'))) td.dataset.l=h.replace('Balance (Receivable)','To receive').replace('Balance (Payable)','To pay'); }); };
     let i=0; const go=n=>{ const e=Math.min(rows.length,i+n); for(;i<e;i++) one(rows[i]); if(i<rows.length&&tbl.isConnected) setTimeout(()=>go(150),0); }; go(40); }   // long lists: the first screens at once, the rest in small steps
+  window.mCards=t=>{ if(on()) cards(t); };
   function acts(td){ const B=[...td.children].filter(b=>/^(BUTTON|A)$/.test(b.tagName)); if(!B.length){ return; } td.classList.add('m-x'); const top=B.map((b,i)=>[score(b),i,b]).filter(x=>(x[0]<99||B.length===1)&&lab(x[2]).length<16).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).slice(0,3).map(x=>x[2]);
     top.forEach((b,i)=>{ b.classList.add('m-p','m-o'+i); if(!b.textContent.trim()) b.dataset.ml=lab(b); });
     if(B.length>top.length){ const m=el('button','m-more m-only','<i class="ti ti-dots"></i>'); m.type='button'; m.setAttribute('aria-label','More actions'); m.onclick=()=>{ const tr=td.closest('tr'), g=c=>{ const x=tr.querySelector(c); return x?esc((x.querySelector('strong')||x).textContent.trim().slice(0,60)):''; };
@@ -9488,7 +9557,7 @@ function lbBulk(){ lbOpen([...document.querySelectorAll('.item-chk:checked')].ma
   const rowChk=()=>[...document.querySelectorAll('#cnt .m-cards>.lt>tbody>tr')].filter(r=>r.style.display!=='none'&&!r.classList.contains('q-hide')).map(r=>r.cells[0].querySelector('input[type=checkbox]')).filter(Boolean);
   function selCount(){ const s=$('m-selbar'); if(s) s.firstChild.textContent=rowChk().filter(c=>c.checked).length+' selected'; }
   function selMode(x){ const C=cnt(); C.classList.toggle('m-sel',x); const bt=$('m-selbt'); if(bt) bt.classList.toggle('on',x); let s=$('m-selbar'); if(s) s.remove(); if(!x){ rowChk().forEach(c=>{ if(c.checked) c.click(); }); return; }
-    s=el('div','m-only','<b></b>'); s.id='m-selbar'; const add=(l,c,f)=>{ const b=el('button',c,l); b.type='button'; b.onclick=f; s.appendChild(b); }; add('All','',()=>{ const L=rowChk(), all=L.every(c=>c.checked); L.forEach(c=>{ if(c.checked===all) c.click(); }); selCount(); }); add('Actions','go',()=>{ if(!rowChk().some(c=>c.checked)){ toast('Tap the rows you want first','warn'); return; } const b=document.querySelector('.m-bar'); if(b) b.classList.add('m-open'); }); add('✕','',()=>selMode(false)); document.body.appendChild(s); selCount(); }
+    s=el('div','m-only','<b></b>'); s.id='m-selbar'; const add=(l,c,f)=>{ const b=el('button',c,l); b.type='button'; b.onclick=f; s.appendChild(b); }; add('All','',()=>{ if(invBody()) invAll(); const L=rowChk(), all=L.every(c=>c.checked); L.forEach(c=>{ if(c.checked===all) c.click(); }); selCount(); }); add('Actions','go',()=>{ if(!rowChk().some(c=>c.checked)){ toast('Tap the rows you want first','warn'); return; } const b=document.querySelector('.m-bar'); if(b) b.classList.add('m-open'); }); add('✕','',()=>selMode(false)); document.body.appendChild(s); selCount(); }
   /* ── forms ── */
   function form(){ const C=cnt(); C.querySelectorAll('.form-actions').forEach(a=>{ const c=[...a.querySelectorAll('button')].find(b=>/backToList\(\)/.test(b.getAttribute('onclick')||'')&&/^Cancel$/.test(b.textContent.trim())); if(c) c.classList.add('m-cancel'); if($('f-tot')&&!a.querySelector('.m-tot')){ const t=el('div','m-tot m-only','Total <b></b>'); a.prepend(t); tot(); } });
     C.querySelectorAll('.fr').forEach(f=>{ const g=[...f.children].filter(x=>x.classList.contains('fg')&&!x.classList.contains('full')), sh=x=>{ const i=x.querySelector(':scope>input'); return i&&/^(date|number)$/.test(i.type); }; if(g.length>=2&&g.every(sh)) f.classList.add('m-2'); });
@@ -9945,7 +10014,7 @@ function stGoTo(id){ bkF.acc=id; bkF.st='New'; bkF.q=''; goTo('bankac','bank'); 
    BUSINESS TYPE AND MENUS — each company ticks what it does (one or more) and which menus it wants to see.
    Turning a menu off only hides it: nothing is deleted, and links to old documents still work. Without a choice everything stays as before.
 ══════════════════════════════════════════════════════ */
-const BZ_F=[['book','Day Book','Cash book, credit book and a simple home page','notebook',['dbk','cbk','crb']],['pos','POS Billing','Fast billing at a counter','device-mobile-dollar',['pos']],['loyalty','Loyalty Points','Points for repeat customers','gift',['loyalty']],['svc','Services and Rates','Work billed by hour, month or project, without stock','briefcase',['svc']],['rep','Repeat Invoices','The same invoice again every month','repeat',['rep']],['qt','Quotations','Price offers to customers','file-text',['qt']],['so','Sales Orders','Orders taken before the invoice','truck',['so']],['dc','Delivery Challans & Dispatch','Goods sent before or with the bill','truck-delivery',['dc']],['prl','Price Lists','Prices to share with customers','list-details',['prl']],['po','Purchase Orders and GRN','Orders to vendors and goods received','clipboard-list',['po','grn']],['stock','Items and Stock','Sales items, prices and quantities','package',['items']],['raw','Purchase Items and Adjustments','Raw material list, stock corrections','adjustments',['pitems','adj']],['bill','Invoices and Payments Received','The full lists of sales bills and receipts','receipt',['inv','payR']],['buy','Purchase Bills and Payments Made','The full lists of vendor bills and payments','file-invoice',['bills','payM']],['conv','Processing / Packing','Making or packing your own products','building-factory-2',['conv']],['money','Cash & Bank','Petty cash, bank and payment gateways','cash-banknote',['accts']]];
+const BZ_F=[['book','Day Book','Cash book, credit book and a simple home page','notebook',['dbk','cbk','crb']],['pos','POS Billing','Fast billing at a counter','device-mobile-dollar',['pos']],['loyalty','Loyalty Points','Points for repeat customers','gift',['loyalty']],['svc','Services and Rates','Work billed by hour, month or project, without stock','briefcase',['svc']],['rep','Repeat Invoices','The same invoice again every month','repeat',['rep']],['qt','Quotations','Price offers to customers','file-text',['qt']],['so','Sales Orders','Orders taken before the invoice','truck',['so']],['dc','Delivery Challans & Dispatch','Goods sent before or with the bill','truck-delivery',['dc']],['prl','Price Lists','Prices to share with customers','list-details',['prl']],['po','Purchase Orders and GRN','Orders to vendors and goods received','clipboard-list',['po','grn']],['stock','Items and Stock','Sales items, prices and quantities','package',['items']],['raw','Purchase Items and Adjustments','Raw material list, stock corrections','adjustments',['pitems','adj']],['bill','Invoices and Payments Received','The full lists of sales bills and receipts','receipt',['inv','cn','payR']],['buy','Purchase Bills and Payments Made','The full lists of vendor bills and payments','file-invoice',['bills','dn','payM']],['conv','Processing / Packing','Making or packing your own products','building-factory-2',['conv']],['money','Cash & Bank','Petty cash, bank and payment gateways','cash-banknote',['accts']]];
 const BZ_T=[['micro','Small shop, simple','Petty shop, home or street sales. Cash and credit','notebook',['book','pos','prl','stock','buy','money']],['trade','Buy and sell','Wholesale, trading, online seller','shopping-bag',['stock','raw','bill','buy','po','prl','qt','so','dc','money']],['retail','Retail shop','Counter billing, barcodes, loyalty points','building-store',['pos','loyalty','stock','raw','bill','buy','po','so','money']],['make','Make or pack products','Raw material, processing, batches','building-factory-2',['stock','raw','bill','buy','conv','po','prl','qt','so','dc','money']],['service','Services and consultancy','Fees by hour, month or project. No stock','briefcase',['svc','rep','bill','buy','qt','money']],['repair','Service with parts','Repair, installation, maintenance','tool',['svc','rep','bill','buy','qt','so','dc','stock','raw','po','money']]];
 const BZ_NEW=['svc','rep','book'];   // new menus: off until a company asks for them
 const bzOn=k=>BZ&&BZ.on&&typeof BZ.on[k]==='boolean'?BZ.on[k]:k==='raw'?bzOn('stock'):!BZ_NEW.includes(k);   // the purchase item list was part of Items and Stock before
@@ -10033,7 +10102,7 @@ const dkRows=(L,amt,txt,w)=>(L.length&&Math.abs(L.reduce((s,x)=>s+x.a,0)-amt)<0.
 const dkTxt=r=>r.dkNote!=null?r.dkNote:(r.rows||[]).map(x=>`${x.desc||''} ${fN(x.qty)} × ${fmt(x.rate)}`).join('\n');
 /* ── people and balances ── */
 async function dkPeople(){ const [C,V,I,B,R,M]=await Promise.all([db.customers.toArray(),db.vendors.toArray(),db.inv.toArray(),db.bills.toArray(),db.payR.toArray(),db.payM.toArray()]), m=new Map(); C.forEach(c=>{ if(!c.walkin) m.set('c'+c.id,{k:'c'+c.id,c:true,x:c,bal:fN(c.oldDue),last:''}); }); V.forEach(x=>{ if(!x.cashBuy) m.set('v'+x.id,{k:'v'+x.id,c:false,x,bal:fN(x.oldDue),last:''}); });
-  const add=(k,a,d)=>{ const o=m.get(k); if(!o) return; o.bal=r2(o.bal+a); if(String(d||'')>o.last) o.last=d; }; I.forEach(i=>{ if(!['Cancelled','Draft'].includes(i.status)) add('c'+i.customerId,fN(i.total),i.date); }); B.forEach(b=>{ if(!['Cancelled','Draft'].includes(b.status)) add('v'+b.vendorId,fN(b.total),b.date); }); R.forEach(r=>add('c'+r.customerId,-(fN(r.amount)+fN(r.tdsAmt)+fN(r.adjAmt)),r.date)); M.forEach(r=>add('v'+r.vendorId,-(fN(r.amount)+fN(r.tdsAmt)),r.date));
+  const add=(k,a,d)=>{ const o=m.get(k); if(!o) return; o.bal=r2(o.bal+a); if(String(d||'')>o.last) o.last=d; }; I.forEach(i=>{ if(!['Cancelled','Draft'].includes(i.status)) add('c'+i.customerId,fN(i.total),i.date); }); B.forEach(b=>{ if(!['Cancelled','Draft'].includes(b.status)) add('v'+b.vendorId,fN(b.total),b.date); }); R.forEach(r=>add('c'+r.customerId,-(fN(r.amount)+fN(r.tdsAmt)+fN(r.adjAmt)),r.date)); M.forEach(r=>add('v'+r.vendorId,-(fN(r.amount)+fN(r.tdsAmt)+fN(r.adjAmt)),r.date));
   const L=[...m.values()]; L.forEach(o=>{ o.get=r2(o.c?o.bal:-o.bal); }); return L.sort((a,b)=>b.last.localeCompare(a.last)||String(a.x.name).localeCompare(String(b.x.name))); }   // get: more than 0 means they owe you
 const dkSum=L=>({get:r2(L.reduce((s,o)=>s+Math.max(0,o.get),0)),pay:r2(L.reduce((s,o)=>s+Math.max(0,-o.get),0))});
 /* ── money rows ── */
@@ -10069,7 +10138,7 @@ async function dkCredit(){ if(DK.p) return dkPage(); DK_L=await dkPeople(); cons
 function dkPerson(k){ DK.p=k; cur={sec:'book',page:'crb',mode:'list',id:null}; render(); }
 async function dkPage(){ const c=DK.p[0]==='c', id=+DK.p.slice(1), x=await db[c?'customers':'vendors'].get(id); if(!x){ DK.p=''; return dkCredit(); }
   const docs=(await db[c?'inv':'bills'].where(c?'customerId':'vendorId').equals(id).toArray()).filter(d=>!['Cancelled','Draft'].includes(d.status)), pays=await db[c?'payR':'payM'].where(c?'customerId':'vendorId').equals(id).toArray(), G=new Map(), L=docs.map(d=>({s:0,t:c?'inv':'bills',id:d.id,date:d.date||'',a:r2(d.total),txt:d.quick?dkTxt(d):(c?'Invoice ':'Bill ')+(c?d.invNo:d.billNo||''),n:d.id}));
-  pays.forEach(p=>{ const a=fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt); if(!(a>0)) return; const k=p.dk||(p.refNo?p.refNo+'|'+p.date:'#'+p.id), g=G.get(k); if(g){ g.a=r2(g.a+a); return; } const o={s:1,t:c?'payR':'payM',id:p.id,date:p.date||'',a:r2(a),txt:[p.mode,p.dkNote].filter(Boolean).join('\n'),n:p.id}; G.set(k,o); L.push(o); });
+  pays.forEach(p=>{ const a=fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt); if(p.cnId&&a<0){ L.push({s:0,t:c?'payR':'payM',id:p.id,date:p.date||'',a:r2(-a),txt:p.notes||'Refund',n:p.id}); return; } if(!(a>0)) return; const k=p.dk||(p.refNo?p.refNo+'|'+p.date:'#'+p.id), g=G.get(k); if(g){ g.a=r2(g.a+a); return; } const o={s:1,t:c?'payR':'payM',id:p.id,date:p.date||'',a:r2(a),txt:[p.mode,p.dkNote].filter(Boolean).join('\n'),n:p.id}; G.set(k,o); L.push(o); });
   L.sort((p,q)=>p.date.localeCompare(q.date)||p.s-q.s||p.n-q.n); let b=fN(x.oldDue); L.forEach(o=>{ b=r2(b+(o.s?-o.a:o.a)); o.b=b; }); const get=c?b:-b, gave=o=>c?!o.s:!!o.s, ph=String(x.phone||'').replace(/[^\d+]/g,''); setTimeout(()=>{ const e=document.getElementById('cnt'); if(cur.page==='crb'&&DK.p) e.scrollTop=e.scrollHeight; },30);
   return `<div class="ac dk dk-p"><div class="dk-h"><button type="button" class="btn" aria-label="Back to Credit Book" onclick="DK.p='';render()"><i class="ti ti-arrow-left"></i></button>${dkAv(x.name)}<span><b>${esc(x.name)}</b><small>${c?'Customer':'Supplier'}</small></span>${ph?`<a class="btn" aria-label="Call" href="tel:${esc(ph)}"><i class="ti ti-phone"></i></a>`:''}<button type="button" class="btn" aria-label="Send the balance on WhatsApp" onclick="dkWa(${r2(get)})"><i class="ti ti-brand-whatsapp"></i></button><button type="button" class="btn" aria-label="Edit" onclick="dkAdd('${DK.p}')"><i class="ti ti-pencil"></i></button></div>
     <div class="dk-m">${fN(x.oldDue)?`<div class="dk-o">Old balance ${fmt(Math.abs(x.oldDue))} · ${(c?x.oldDue>0:x.oldDue<0)?"you'll get":"you'll pay"}</div>`:''}${L.slice(-150).map(o=>`<button type="button" class="dk-g ${gave(o)?'gave':'got'}" onclick="dkView('${o.t}','${o.id}')"><b>${fmt(o.a)}</b>${o.txt?`<span>${esc(o.txt)}</span>`:''}<small>${gave(o)?'You gave':'You got'} on ${dpDMY(o.date)}</small></button>`).join('')||(fN(x.oldDue)?'':`<p class="dk-e">No entries yet.</p>`)}</div>
@@ -10106,7 +10175,7 @@ async function dkSettle(c,id,{amt,date,mode,acc,note,dk}){ const x=await db[c?'c
   await db.transaction('rw',db.settings,db.inv,db.bills,db.payR,db.payM,async()=>{ const refNo=await nextNo(c?'payR':'payM',c?'RCP':'PMT'), base=c?{customerId:id,custName:x.name,refNo,date,mode,...acc,txnRef:'',notes:'Day Book',soId:null,soRef:'',tdsAmt:0,adjAmt:0,advAdj:0,dkNote:note,dk}:{vendorId:id,vendorName:x.name,refNo,date,mode,...acc,txnRef:'',notes:'Day Book',tdsAmt:0,dkNote:note,dk}, on=r2(old+left);
     for(const [d,t,due] of A){ await db[c?'payR':'payM'].add({...base,...(c?{invoiceId:d.id,invRef:d.invNo}:{billId:d.id,billRef:d.billNo||''}),amount:t}); await db[c?'inv':'bills'].update(d.id,{status:t>=due-0.005?'Paid':'Partial'}); } if(on>0.004) await db[c?'payR':'payM'].add({...base,...(c?{invoiceId:null,invRef:''}:{billId:null,billRef:''}),amount:on}); }); }
 /* ── look at one entry, open it in full, or delete it ── */
-async function dkView(t,id){ if(t==='atx') return accMoveView(id); let r=await db[t].get(+id); if(!r) return; if(['payR','payM'].includes(t)){ const f=t==='payR'?'invoiceId':'billId', d=r[f]&&r.dk?await db[t==='payR'?'inv':'bills'].get(r[f]):null; if(d&&d.dkPaid&&d.dk===r.dk){ t=t==='payR'?'inv':'bills'; r=d; } }
+async function dkView(t,id){ if(t==='atx') return accMoveView(id); let r=await db[t].get(+id); if(!r) return; if(r.cnId) return notePrint(r.cnId); if(['payR','payM'].includes(t)){ const f=t==='payR'?'invoiceId':'billId', d=r[f]&&r.dk?await db[t==='payR'?'inv':'bills'].get(r[f]):null; if(d&&d.dkPaid&&d.dk===r.dk){ t=t==='payR'?'inv':'bills'; r=d; } }
   const G=['payR','payM'].includes(t)&&r.dk?(await db[t].toArray()).filter(p=>p.dk===r.dk):[r], a=r2(G.reduce((s,p)=>s+fN(p.total!=null?p.total:p.amount),0)), l=(p,q)=>q?`<div class="ac-net" style="font-size:13.5px"><span>${p}</span><b style="white-space:pre-line;text-align:right">${q}</b></div>`:'', nm={inv:'Sale',bills:'Goods bought',payR:'Money received',payM:'Money paid',exp:'Expense'}[t];
   loyModal(`<div class="ac-m">${accHead(nm)}${l('Amount',fmt(a))}${l('Date',dpDMY(r.date))}${l('Name',r.custName||(r.dkCash?'':r.vendorName)?esc(r.custName||r.vendorName):'')}${l('Number',esc(r.invNo||r.refNo||r.billNo||''))}${l('Paid by',['payR','payM','exp'].includes(t)?esc(r.mode||''):r.dkPaid?'Paid':'Credit')}${l('For',G.length>1||['payR','payM'].includes(t)?esc(G.map(p=>p.invRef||p.billRef).filter(Boolean).join(', ')):t==='exp'?esc(r.category||''):'')}${l('Note',esc(r.quick||r.dkNote!=null?dkTxt(r):r.description||r.notes||''))}
     <div class="ac-2" style="margin-top:10px"><button type="button" class="btn" onclick="dkOpen('${t}',${r.id})"><i class="ti ti-external-link"></i> ${t==='inv'?'View bill':'Open'}</button><button type="button" class="btn btn-danger" onclick="dkDel('${t}',${r.id})"><i class="ti ti-trash"></i> Delete</button></div></div>`,400); }
@@ -10114,7 +10183,7 @@ function dkOpen(t,id){ loyClose(); if(t==='inv') return printDoc('inv',id); cur.
 async function dkDel(t,id){ const r=await db[t].get(id); if(!r) return; if(accNoDel()||!r.dk||t==='exp'||t==='inv'){ loyClose(); return deleteRecord(t,id); } if(!confirm('Delete this entry? This cannot be undone.')) return; const pt=t==='bills'?'payM':t, L=t==='bills'?(await db.payM.where('billId').equals(id).toArray()):(await db[t].toArray()).filter(p=>p.dk===r.dk); for(const p of L){ await db[pt].delete(p.id); const f=pt==='payR'?'invoiceId':'billId', dt=pt==='payR'?'inv':'bills', d=p[f]&&t!=='bills'?await db[dt].get(p[f]):null; if(d){ const paid=await (pt==='payR'?getInvoicePaidAmount:getBillPaidAmount)(d.id); await db[dt].update(d.id,{status:paid>=fN(d.total)-0.005?'Paid':paid>0?'Partial':pt==='payR'?'Sent':'Open'}); } } if(t==='bills') await db.bills.delete(id); loyClose(); toast('Deleted','info'); render(); }
 /* ── income and expense ── */
 const DK_P=[['today','Today'],['week','Last 7 days'],['month','This month'],['year','This year']];
-async function dkRep(){ const T=today(), from=DK.per==='today'?T:DK.per==='week'?addDaysYMD(T,-6):DK.per==='month'?T.slice(0,8)+'01':curFY.slice(0,4)+'-04-01', inR=d=>d>=from&&d<=T, [I,B,R,M,E,X]=await Promise.all([db.inv.toArray(),db.bills.toArray(),db.payR.toArray(),db.payM.toArray(),db.exp.toArray(),accRows(null,'atx:')]), ok=d=>!['Cancelled','Draft'].includes(d.status)&&inR(d.date), S=(L,f)=>r2(L.reduce((s,x)=>s+f(x),0)), sale=S(I.filter(ok),i=>fN(i.total)), buy=S(B.filter(ok),b=>fN(b.total)), cat={}; E.filter(e=>inR(e.date)).forEach(e=>{ cat[e.category||'Others']=r2((cat[e.category||'Others']||0)+fN(e.amount)); }); const ex=S(Object.values(cat),x=>x), rec=S(R.filter(r=>inR(r.date)),r=>fN(r.amount)), pd=S(M.filter(r=>inR(r.date)),r=>fN(r.amount)), own=X.filter(t=>t.own&&inR(t.date)), oi=S(own.filter(t=>t.to),t=>fN(t.amt)), oo=S(own.filter(t=>t.from),t=>fN(t.amt));
+async function dkRep(){ const T=today(), from=DK.per==='today'?T:DK.per==='week'?addDaysYMD(T,-6):DK.per==='month'?T.slice(0,8)+'01':curFY.slice(0,4)+'-04-01', inR=d=>d>=from&&d<=T, [I,B,R,M,E,X]=await Promise.all([invNet(),billNet(),db.payR.toArray(),db.payM.toArray(),db.exp.toArray(),accRows(null,'atx:')]), ok=d=>!['Cancelled','Draft'].includes(d.status)&&inR(d.date), S=(L,f)=>r2(L.reduce((s,x)=>s+f(x),0)), sale=S(I.filter(ok),i=>fN(i.total)), buy=S(B.filter(ok),b=>fN(b.total)), cat={}; E.filter(e=>inR(e.date)).forEach(e=>{ cat[e.category||'Others']=r2((cat[e.category||'Others']||0)+fN(e.amount)); }); const ex=S(Object.values(cat),x=>x), rec=S(R.filter(r=>inR(r.date)),r=>fN(r.amount)), pd=S(M.filter(r=>inR(r.date)),r=>fN(r.amount)), own=X.filter(t=>t.own&&inR(t.date)), oi=S(own.filter(t=>t.to),t=>fN(t.amt)), oo=S(own.filter(t=>t.from),t=>fN(t.amt));
   return {from,T,A:[['Sales (cash and credit)',sale],['Goods bought',-buy],...Object.entries(cat).sort((a,b)=>b[1]-a[1]).map(([k,x])=>[k,-x]),['Left after purchases and expenses',r2(sale-buy-ex),1]],B:[['Received from sales and customers',rec],['Paid for goods and to suppliers',-pd],['Expenses',-ex],...(oi?[['Own money put in',oi]]:[]),...(oo?[['Taken for own use',-oo]]:[]),['Money in less money out',r2(rec-pd-ex+oi-oo),1]]}; }
 async function dkRepPage(){ const D=await dkRep(), t=L=>`<div class="ac-l">${L.map(([k,a,b])=>`<div class="ac-r ac-t ${b?'dk-tot':''}"><span><b>${esc(k)}</b></span><em class="${a<0?'out':b?'in':''}">${accFmt(a)}</em></div>`).join('')}</div>`; return `<div class="ac dk"><div class="dk-t">${DK_P.map(([k,l])=>`<button type="button" class="${DK.per===k?'on':''}" onclick="DK.per='${k}';render()">${l}</button>`).join('')}</div><p class="ac-n">${dpDMY(D.from)} to ${dpDMY(D.T)}</p><h4>Income and expense</h4>${t(D.A)}<h4>Money in and out (cash, UPI and bank)</h4>${t(D.B)}<p class="ac-n">Goods still in the shop are not counted as money left.</p><div class="ac-b"><button type="button" class="btn" onclick="dkRepXl()"><i class="ti ti-file-spreadsheet"></i> Excel</button></div></div>`; }
 function dkXl(rows,name,w){ if(!needXLSX()) return; const ws=XLSX.utils.aoa_to_sheet(rows); ws['!cols']=w.map(x=>({wch:x})); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Day Book'); XLSX.writeFile(wb,name+'.xlsx'); }
@@ -10125,7 +10194,7 @@ Object.assign(PAGE_TITLES,{dbk:'Day Book',cbk:'Cash Book',crb:'Credit Book',dbr:
   const t=window.goTo; window.goTo=function(sec,page){ if(page!=='dashboard') DK.full=false; if(page==='dashboard'&&dkOn()&&!DK.full){ sec='book'; page='dbk'; } DK.p=''; if(page!=='crb') DK.q=''; if(page==='dbk') DK.n=40; return t.call(this,sec,page,...[...arguments].slice(2)); };
   const l=window.accLoad; window.accLoad=async function(){ await l.apply(this,arguments); if(cur&&cur.page==='dashboard'&&cur.mode==='list'&&dkOn()&&!DK.full) cur={sec:'book',page:'dbk',mode:'list',id:null}; };
   /* a new financial year starts with what each person still owes, when the Day Book is used */
-  const c=window.loyCarry; window.loyCarry=async function(tn,sdb,rows,up,fy){ rows=await c.apply(this,arguments); if(!up||!['customers','vendors'].includes(tn)) return rows; const b=await sdb.settings.get('biz'); if(!(b&&b.on&&b.on.book)) return rows; const cu=tn==='customers', B=new Map(), [D,P]=await Promise.all([sdb.table(cu?'inv':'bills').toArray(),sdb.table(cu?'payR':'payM').toArray()]), add=(i,a)=>B.set(i,r2((B.get(i)||0)+a)); D.forEach(d=>{ if(!['Cancelled','Draft'].includes(d.status)) add(cu?d.customerId:d.vendorId,fN(d.total)); }); P.forEach(p=>add(cu?p.customerId:p.vendorId,-(fN(p.amount)+fN(p.tdsAmt)+(cu?fN(p.adjAmt):0)))); return rows.map(r=>({...r,oldDue:r.walkin||r.cashBuy?0:r2(fN(r.oldDue)+(B.get(r.id)||0))})); }; }
+  const c=window.loyCarry; window.loyCarry=async function(tn,sdb,rows,up,fy){ rows=await c.apply(this,arguments); if(!up||!['customers','vendors'].includes(tn)) return rows; const b=await sdb.settings.get('biz'); if(!(b&&b.on&&b.on.book)) return rows; const cu=tn==='customers', B=new Map(), [D,P]=await Promise.all([sdb.table(cu?'inv':'bills').toArray(),sdb.table(cu?'payR':'payM').toArray()]), add=(i,a)=>B.set(i,r2((B.get(i)||0)+a)); D.forEach(d=>{ if(!['Cancelled','Draft'].includes(d.status)) add(cu?d.customerId:d.vendorId,fN(d.total)); }); P.forEach(p=>add(cu?p.customerId:p.vendorId,-(fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt)))); return rows.map(r=>({...r,oldDue:r.walkin||r.cashBuy?0:r2(fN(r.oldDue)+(B.get(r.id)||0))})); }; }
 { const st=document.createElement('style'); st.textContent=`.dk{max-width:760px}.dk .g{color:#15803d}.dk .r{color:#b91c1c}.dk-c{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}.dk-c.three{grid-template-columns:repeat(3,minmax(0,1fr))}.dk-c>*{background:#fff;border:1px solid var(--border);border-radius:12px;padding:11px 13px;text-align:left;font:inherit;color:inherit;min-width:0}.dk-c>button{cursor:pointer}.dk-c small{display:block;font-size:12.5px;color:#64748b}.dk-c b{font-size:19px;overflow-wrap:anywhere}.dk-c.three b{font-size:15.5px}
 .dk-a{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.dk-b{display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:10px 8px;min-height:44px;font:inherit;font-size:13.5px;font-weight:600;color:#0f172a;cursor:pointer}.dk-b.in{background:#15803d;border-color:#15803d;color:#fff}.dk-b.out{background:#b91c1c;border-color:#b91c1c;color:#fff}.dk .ac-r em.in{color:#15803d}.dk .ac-r em.out{color:#b91c1c}.dk .ac-r em small{font-weight:400}.dk-e{padding:22px 14px;text-align:center;color:#475569;font-size:13.5px;margin:0}
 .dk-t{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto}.dk-t button{flex:1 0 auto;border:1px solid #cbd5e1;background:#fff;border-radius:9px;padding:8px 10px;min-height:40px;font:inherit;font-size:13px;font-weight:600;color:#334155;cursor:pointer;white-space:nowrap}.dk-t button.on{background:#ecfdf5;border-color:#1d9e75;color:#0f6e56}.dk-t button small{display:block;font-weight:400;font-size:11px}.dk-t.sm{margin:6px 0 10px;flex-wrap:wrap}.dk-d{display:flex;justify-content:space-between;font-size:12.5px;color:#475569;margin:12px 3px 5px}
@@ -10194,7 +10263,15 @@ function bkHow(h){ bkPut({how:h}); if(h==='drive') bkGsi().catch(()=>{}); bkUi()
 async function bkPick(){ try{ if(await bkFolder(true,true)) toast('Folder changed'); }catch(e){ if(e.name!=='AbortError') toast(e.message,'error'); } bkUi(); }
 function bkOff(){ if(BK_TOK&&window.google) google.accounts.oauth2.revoke(BK_TOK.t); BK_TOK=null; bkPut({drv:0,on:0}); toast('Google Drive disconnected. Files already there stay','info'); bkUi(); }
 /* ── today's reminder on the home page ── */
-function bkBar(){ const o=document.getElementById('bk-bar'); if(o) o.remove(); const c=document.getElementById('cnt'); let late=''; try{ late=sessionStorage.getItem('sb_bk_no'); }catch(e){} if(!c||!cur||!['dashboard','dbk'].includes(cur.page)||!bkDue()||late===today()) return; const s=bkS(), d=document.createElement('div'); d.id='bk-bar'; d.innerHTML=`<i class="ti ti-cloud-upload"></i><span><b>Today's backup</b><small>${s.last?'Last one: '+esc(dmy2(s.last)):'Not saved yet'}</small></span><button class="btn bp btn-sm" onclick="bkNow()">Back up</button><button class="btn btn-sm" aria-label="Not today" onclick="try{sessionStorage.setItem('sb_bk_no',today())}catch(e){} bkBar()">✕</button>`; c.prepend(d); }
+/* Daily backup is still off: after a few bills, ask once a week on the home page */
+const BK_ASK=5, BK_WEEK=7*864e5;
+let BK_N=0;
+async function bkAsk(){ const s=bkS(); if(SYNC_ON||s.on||!cur||!['dashboard','dbk'].includes(cur.page)||Date.now()-Math.max(s.no||0,s.man||0)<BK_WEEK) return;
+  const my=++BK_N; let n=0; try{ n=await db.inv.count()+await db.bills.count()+await db.exp.count(); }catch(e){ return; }
+  const c=document.getElementById('cnt'); if(my!==BK_N||n<BK_ASK||!c||!['dashboard','dbk'].includes(cur.page)||document.getElementById('bk-bar')) return;
+  const d=document.createElement('div'); d.id='bk-bar'; d.className='ask'; d.innerHTML=`<i class="ti ti-shield-exclamation"></i><span><b>Your records are only on this device</b><small>If the browser data is cleared or the device is lost, they are gone. Turn on the daily backup.</small></span><button class="btn bp btn-sm" onclick="bkStart()">Turn on</button><button class="btn btn-sm" aria-label="Remind me in a week" title="Remind me in a week" onclick="bkPut({no:Date.now()}); bkBar()">✕</button>`; c.prepend(d); }
+async function bkStart(){ await goTo('more','export'); for(let i=0;i<40&&!document.getElementById('bk-ui');i++) await new Promise(r=>setTimeout(r,100)); const el=document.getElementById('bk-ui'); if(!el) return; if(!bkS().on) bkOn(true); el.scrollIntoView({block:'center'}); }
+function bkBar(){ bkAsk(); const o=document.getElementById('bk-bar'); if(o) o.remove(); const c=document.getElementById('cnt'); let late=''; try{ late=sessionStorage.getItem('sb_bk_no'); }catch(e){} if(!c||!cur||!['dashboard','dbk'].includes(cur.page)||!bkDue()||late===today()) return; const s=bkS(), d=document.createElement('div'); d.id='bk-bar'; d.innerHTML=`<i class="ti ti-cloud-upload"></i><span><b>Today's backup</b><small>${s.last?'Last one: '+esc(dmy2(s.last)):'Not saved yet'}</small></span><button class="btn bp btn-sm" onclick="bkNow()">Back up</button><button class="btn btn-sm" aria-label="Not today" onclick="try{sessionStorage.setItem('sb_bk_no',today())}catch(e){} bkBar()">✕</button>`; c.prepend(d); }
 async function bkAuto(){ if(!bkDue()) return; if(bkS().how==='folder'&&!document.hidden) await bkNow(true); }
 /* ── restore: pick the companies and years to bring back ── */
 const bkBad=d=>!Array.isArray(d.sets)||!d.sets.length||d.sets.length>400||d.sets.some(s=>!s||!/^c\d{1,4}$/.test(s.co||'')||!/^\d{4}-\d{2}$/.test(s.fy||'')||!s.tables||typeof s.tables!=='object'||Object.values(s.tables).some(R=>!Array.isArray(R)||!R.every(r=>r&&typeof r==='object'&&!Array.isArray(r))));
@@ -10212,10 +10289,157 @@ async function bkPart(d,fname){ if(d.app!==BK_APP||bkBad(d)){ toast('Backup file
 async function bkList(){ try{ await bkTok(); const L=await bkQ(`name contains '${BK_FN}_Backup_' and mimeType!='application/vnd.google-apps.folder'`,'&orderBy=modifiedTime desc&pageSize=60'); if(!L.length){ toast('No backup found in this Google Drive','error'); return; }
   loyModal(`<div class="bk-m"><b>Backups in your Google Drive</b><div class="bk-r">${L.map((f,i)=>`<button class="btn" data-i="${i}"><span><b>${esc(f.name)}</b><small>${esc(dmyTime(Date.parse(f.modifiedTime)||0))} · ${Math.max(1,Math.round(fN(f.size)/1024))} KB</small></span></button>`).join('')}</div><button class="btn" onclick="loyClose()">Cancel</button></div>`,'460px');
   document.querySelectorAll('.bk-r button').forEach(b=>b.onclick=async()=>{ const f=L[+b.dataset.i]; b.disabled=true; try{ const d=await (await bkApi('drive/v3/files/'+encodeURIComponent(f.id)+'?alt=media')).json(); loyClose(); await bkRestore(d,f.name); }catch(e){ b.disabled=false; toast('Could not open it: '+e.message,'error'); } }); }catch(e){ if(e.name!=='AbortError') toast(e.message,'error'); } }
-(()=>{ const s=document.createElement('style'); s.textContent=`.bk{border-top:1px solid #e2e8f0;margin-top:14px;padding-top:12px;font-size:13px}.bk label{display:flex;gap:10px;align-items:center;cursor:pointer}.bk small,.bk-m small,#bk-bar small{display:block;font-size:12px;color:#64748b;font-weight:400}.bk p,.bk-m p{font-size:12.5px;color:#475569;margin:8px 0}.bk input,.bk-m input{width:18px;height:18px;flex:0 0 auto;margin:0;accent-color:#1d9e75}.bk-l{display:grid;gap:6px;margin:10px 0}.bk-l label{border:1px solid #e2e8f0;border-radius:8px;padding:9px 11px}.bk-l label.on{border-color:#1d9e75;background:#f0fdf8}.bk-l i{font-size:19px;color:#0f766e}.bk-b{display:flex;gap:8px;flex-wrap:wrap}.bk-m{display:grid;gap:8px;font-size:14px}.bk-m>b{font-size:16px}.bk-m .btn{justify-content:center}.bk-r{display:grid;gap:6px;max-height:50vh;overflow:auto}.bk-r label,.bk-r .btn{display:flex;gap:10px;align-items:center;border:1px solid #e2e8f0;border-radius:8px;padding:9px 11px;text-align:left;justify-content:flex-start;overflow-wrap:anywhere;white-space:normal;height:auto}#bk-bar{display:flex;gap:10px;align-items:center;background:#f0fdf8;border:1px solid #9fe1cb;border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:13px}#bk-bar span{flex:1;min-width:0}#bk-bar>i{font-size:20px;color:#0f766e}`; document.head.appendChild(s);
+(()=>{ const s=document.createElement('style'); s.textContent=`.bk{border-top:1px solid #e2e8f0;margin-top:14px;padding-top:12px;font-size:13px}.bk label{display:flex;gap:10px;align-items:center;cursor:pointer}.bk small,.bk-m small,#bk-bar small{display:block;font-size:12px;color:#64748b;font-weight:400}.bk p,.bk-m p{font-size:12.5px;color:#475569;margin:8px 0}.bk input,.bk-m input{width:18px;height:18px;flex:0 0 auto;margin:0;accent-color:#1d9e75}.bk-l{display:grid;gap:6px;margin:10px 0}.bk-l label{border:1px solid #e2e8f0;border-radius:8px;padding:9px 11px}.bk-l label.on{border-color:#1d9e75;background:#f0fdf8}.bk-l i{font-size:19px;color:#0f766e}.bk-b{display:flex;gap:8px;flex-wrap:wrap}.bk-m{display:grid;gap:8px;font-size:14px}.bk-m>b{font-size:16px}.bk-m .btn{justify-content:center}.bk-r{display:grid;gap:6px;max-height:50vh;overflow:auto}.bk-r label,.bk-r .btn{display:flex;gap:10px;align-items:center;border:1px solid #e2e8f0;border-radius:8px;padding:9px 11px;text-align:left;justify-content:flex-start;overflow-wrap:anywhere;white-space:normal;height:auto}#bk-bar{display:flex;gap:10px;align-items:center;background:#f0fdf8;border:1px solid #9fe1cb;border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:13px}#bk-bar span{flex:1;min-width:0}#bk-bar>i{font-size:20px;color:#0f766e}#bk-bar.ask{background:#fffbeb;border-color:#fcd34d}#bk-bar.ask>i{color:#b45309}`; document.head.appendChild(s);
   const lc=window.loyClose; window.loyClose=function(){ const g=BK_GO; BK_GO=null; const r=lc.apply(this,arguments); if(g) g(); return r; };
   const r=window.render; window.render=async function(){ const x=await r.apply(this,arguments); bkBar(); bkUi(); return x; };
   const s0=bkS(); if(s0.on&&s0.how==='drive'&&bkHows().includes('drive')) bkGsi().catch(()=>{}); setTimeout(bkAuto,9000); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) setTimeout(()=>{ bkBar(); bkAuto(); },1500); }); })();
+
+/* ══════════════════════════════════════════════════════
+   CREDIT NOTES (cn: sales) AND DEBIT NOTES (dn: purchases)
+   A note is one settings row ("cn:1", "dn:1"), so the database layout stays the same and older backups still open.
+   The money side is ordinary payment rows with cnId and amount 0 (adjAmt = the credit): first against the invoice / bill,
+   the rest on account, where it can be used as an advance or paid back (a second row with a minus amount).
+   Reports read live notes as minus invoices / bills through invNet() and billNet().
+══════════════════════════════════════════════════════ */
+const NOTE_K={
+  cn:{name:'Credit Note',names:'Credit Notes',sec:'sales',doc:'inv',docName:'Invoice',docNo:'invNo',pay:'payR',link:'invoiceId',ref:'invRef',pid:'customerId',pname:'custName',pdata:'custData',ptab:'customers',who:'Customer',open:'Sent'},
+  dn:{name:'Debit Note',names:'Debit Notes',sec:'purchase',doc:'bills',docName:'Bill',docNo:'billNo',pay:'payM',link:'billId',ref:'billRef',pid:'vendorId',pname:'vendorName',pdata:'vendorData',ptab:'vendors',who:'Vendor',open:'Open'}};
+const NOTE_WHY=['Goods returned','Price reduced or discount','Mistake in the bill','Problem with quality or service','Other'];
+const noteLive=n=>n.status!=='Cancelled';
+const noteAll=async(k,d)=>(await (d||db).settings.where('key').between(k+':',k+':\uffff').toArray()).filter(r=>/^(cn|dn):\d+$/.test(r.key)&&Array.isArray(r.rows));
+const noteFor=async(k,id)=>(await noteAll(k)).filter(n=>noteLive(n)&&n.refId===id);
+/* live notes as minus documents, for totals. Quantity counts only when goods came back */
+async function noteNeg(k,d){ const K=NOTE_K[k]; return (await noteAll(k,d)).filter(noteLive).map(n=>({id:n.key,isNote:1,noteStock:!!n.stock,[K.docNo]:n.no,date:n.date,[K.pid]:n[K.pid],[K.pname]:n[K.pname],[K.pdata]:n[K.pdata],refNo:n.refNo,refDate:n.refDate,refBig:(fN(n.refTotal)||fN(n.total))>gstBig(n.refDate),status:'Sent',sub:-fN(n.sub),taxAmt:-fN(n.taxAmt),total:-fN(n.total),gstMode:n.gstMode,rows:n.rows.map(r=>({...r,hsn:r.h0,unit:r.u0,qty:n.goods?-fN(r.qty):0,baseAmt:-fN(r.baseAmt),amt:-fN(r.amt)}))})); }
+const invNet=async d=>(await (d||db).inv.toArray()).concat(await noteNeg('cn',d));
+const billNet=async d=>(await (d||db).bills.toArray()).concat(await noteNeg('dn',d));
+/* an invoice or bill with a live note must stay as it is, or the note would no longer match it */
+async function noteLock(k,ids,what){ const S=new Set(ids), L=(await noteAll(k)).filter(n=>noteLive(n)&&S.has(n.refId)); if(L.length) throw new Error(NOTE_K[k].name+' '+L.map(n=>n.no).join(', ')+' was made against it. Cancel that note first, then '+what); }
+async function noteLocked(k,ids,what){ try{ await noteLock(k,ids,what); return false; }catch(e){ toast(e.message,'error'); return true; } }
+
+/* ── sums ── */
+let NF=null;
+function noteCalc(F){ let sub=0,tax=0; F.rows.forEach(r=>{ const line=fN(r.qty)*fN(r.rate), t=fN(r.tax), b=F.gstMode==='incl'&&t>0?line/(1+t/100):line; r.baseAmt=b; r.amt=F.gstMode==='incl'?line:line*(1+t/100); sub+=b; tax+=r.amt-b; });
+  sub=r2(sub); tax=r2(tax); const raw=r2(sub+tax), D=F.d; let share=0;
+  if(D&&raw>0){ const full=r2(fN(D.sub)+fN(D.taxAmt)), off=r2(fN(D.total)-full); if(off<-1&&full>0) share=r2(off*Math.min(1,raw/full)); }   // the invoice had a discount on its total: give back only what was charged
+  let total=Math.max(0,Math.round(raw+share)); if(D&&total>F.left&&total-F.left<=1) total=F.left;
+  return {sub,tax,share,total,round:r2(total-raw-share)}; }
+const noteGoods=F=>F.why===NOTE_WHY[0];
+
+/* ── form ── */
+function noteNew(k,refId){ cur={sec:NOTE_K[k].sec,page:k,mode:'form',id:null,noteRef:refId||null}; render(); }
+async function noteForm(k){ const K=NOTE_K[k], ref=cur.noteRef||null; cur.noteRef=null;
+  NF={k,refId:null,d:null,left:0,due:0,rows:[],gstMode:'incl',why:NOTE_WHY[0],stock:true,back:'keep',pid:0,old:false};
+  const docs=(await db[K.doc].toArray()).filter(d=>!['Cancelled','Draft'].includes(d.status)&&(d.rows||[]).length).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||b.id-a.id);
+  NF.parties=(await db[K.ptab].toArray()).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  if(k==='cn') NF.loy=await loyLoad();
+  NF.items=(await db.items.toArray()).filter(i=>k==='dn'?itKind(i)==='raw':itKind(i)!=='raw').sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  const no=await nextNo(k,k.toUpperCase());
+  setTimeout(()=>{ const s=document.getElementById('nt-ref'); if(!s) return; ssEnhance(s); if(ref) noteRef(String(ref)); },0);
+  return `<div class="fc nt" style="max-width:760px"><div class="section-hdr"><i class="ti ti-receipt-refund"></i>New ${K.name}</div>
+    <p class="nt-n">${k==='cn'?'For goods a customer returned, or when you reduce the price after the invoice.':'For goods you returned to a vendor, or when the vendor must reduce the bill.'}</p>
+    <div class="fr"><div class="fg full"><label class="r">${K.docName}</label><select id="nt-ref" onchange="noteRef(this.value)"><option value="">Choose the ${K.docName.toLowerCase()}</option><option value="old">Not in this list (from an earlier year)</option>${docs.map(d=>`<option value="${d.id}" ${d.id===ref?'selected':''}>${esc(d[K.docNo]||'No number')} · ${esc(d[K.pname]||'')} · ${dpDMY(d.date)} · ${fmt(d.total)}</option>`).join('')}</select></div></div>
+    <div class="fr"><div class="fg"><label class="r">${K.name} number</label><input id="nt-no" value="${esc(no)}" maxlength="16"></div><div class="fg"><label class="r">Date</label><input id="nt-date" type="date" value="${today()}"></div></div>
+    <div class="fr"><div class="fg full"><label class="r">Reason</label><select id="nt-why" onchange="noteWhy(this.value)">${NOTE_WHY.map(w=>`<option>${w}</option>`).join('')}</select></div></div>
+    <div id="nt-body"><p class="nt-n">Choose the ${K.docName.toLowerCase()} to see its items.</p></div>
+    <div class="fr"><div class="fg full"><label>Note (prints on the document)</label><textarea id="nt-memo" maxlength="400"></textarea></div></div>
+    <div class="form-actions"><button class="btn bp" id="nt-go" onclick="noteSave()"><i class="ti ti-check"></i> Save ${K.name}</button><button class="btn" onclick="backToList()">Cancel</button></div></div>`; }
+const noteNetRate=r=>{ const p=fN(r.discPct); return r2(fN(r.rate)*(r.discMode==='list'&&p>0&&p<100?1-p/100:1)*1e4)/1e4; };
+async function noteRef(val){ const F=NF; if(!F) return; const K=NOTE_K[F.k]; F.refId=null; F.d=null; F.rows=[]; F.old=val==='old'; F.pid=0;
+  if(F.old){ F.gstMode='incl'; F.left=Infinity; F.due=0; noteAddRow(); return; }
+  const d=val?await db[K.doc].get(+val):null; if(NF!==F) return; if(!d){ document.getElementById('nt-body').innerHTML=''; return; }
+  const N=await noteFor(F.k,d.id), paid=await (F.k==='cn'?getInvoicePaidAmount:getBillPaidAmount)(d.id), IT=new Map((await db.items.toArray()).map(i=>[i.id,i])); if(NF!==F) return;
+  if(F.k==='cn'){ const c=F.parties.find(p=>p.id===d.customerId), L=F.loy; F.lp=c&&loyCan(L,c)&&(loyIn(L,c)||d.loyBack)?loyWith({...d},N.slice()):null; F.ln=N; F.lbal=F.lp?(await loyStat(c.id)).bal:0; if(NF!==F) return; }
+  F.refId=d.id; F.d=d; F.back=(F.parties.find(p=>p.id===d[K.pid])||{}).walkin?'pay':'keep'; F.pid=d[K.pid]; F.gstMode=F.k==='cn'?detectGstMode(d):(d.gstMode||detectGstMode(d)); F.left=r2(fN(d.total)-N.reduce((s,n)=>s+fN(n.total),0)); F.due=Math.max(0,r2(fN(d.total)-paid));
+  F.rows=(d.rows||[]).map((r,i)=>({r,i})).filter(({r})=>fN(r.qty)>0&&fN(r.rate)>0).map(({r,i})=>{ const it=IT.get(parseInt(r.itemId))||{}, was=N.filter(n=>n.goods).reduce((s,n)=>s+n.rows.filter(x=>x.src===i).reduce((t,x)=>t+fN(x.qty),0),0);
+    return {src:i,itemId:r.itemId?parseInt(r.itemId):null,desc:String(r.desc||it.name||'').trim(),unit:r.unit||it.unit||'',hsn:r.hsn||it.hsn||'',h0:r.hsn||'',u0:r.unit||'',tax:String(fN(r.tax)),batch:r.batch||'',sold:fN(r.qty),was:fmtQty(was),orig:noteNetRate(r),qty:0,rate:0}; });
+  noteReset(); }
+function noteReset(){ const g=noteGoods(NF); if(!NF.old) NF.rows.forEach(r=>{ r.qty=g?0:r.sold; r.rate=g?r.orig:0; }); noteDraw(); }
+function noteWhy(w){ NF.why=w; if(NF.d||NF.old) noteReset(); }
+function noteAddRow(){ NF.rows.push({src:null,itemId:null,desc:'',unit:'',hsn:'',tax:'0',batch:'',sold:Infinity,was:0,orig:Infinity,qty:'',rate:''}); noteDraw(); }
+function noteItem(i,id){ const it=NF.items.find(x=>x.id===+id), r=NF.rows[i]; if(!it){ Object.assign(r,{itemId:null,desc:''}); return noteDraw(); } const t=fN(it.taxRate), p=NF.k==='dn'?fN(it.purchasePrice!=null?it.purchasePrice:it.costPrice):fN(it.sellPrice); Object.assign(r,{itemId:it.id,desc:it.name,unit:it.unit||'',hsn:it.hsn||'',tax:String(t),rate:r2(it.priceMode==='incl'?p:p*(1+t/100))}); noteDraw(); }
+function noteFull(){ NF.rows.forEach(r=>{ r.qty=Math.max(0,fmtQty(r.sold-r.was)); }); noteDraw(); }
+function noteDraw(){ const F=NF, K=NOTE_K[F.k], b=document.getElementById('nt-body'); if(!b) return; const g=noteGoods(F), sale=F.k==='cn', inc=F.gstMode==='incl'?'with GST':'before GST', x=(i,f,v,l,extra='')=>`<label>${l}<input type="number" inputmode="decimal" min="0" step="any" value="${v||v===0?v:''}" oninput="NF.rows[${i}].${f}=this.value;noteSum()" ${extra}></label>`;
+  b.innerHTML=(F.old?`<div class="fr"><div class="fg full"><label class="r">${K.who}</label><select id="nt-party" onchange="NF.pid=+this.value;noteSum()"><option value="">Choose</option>${F.parties.map(p=>`<option value="${p.id}" ${p.id===F.pid?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div></div>
+    <div class="fr"><div class="fg"><label class="r">Old ${K.docName.toLowerCase()} number</label><input id="nt-ono" value="${esc(F.ono||'')}" oninput="NF.ono=this.value"></div><div class="fg"><label class="r">Its date</label><input id="nt-odt" type="date" value="${esc(F.odt||'')}" oninput="NF.odt=this.value"></div></div>`:'')+
+   `<div class="nt-h"><b>${g?'What came back?':'How much less per unit?'}</b>${g&&!F.old?`<button type="button" class="btn btn-sm" onclick="noteFull()">Return everything</button>`:''}</div>`+
+   F.rows.map((r,i)=>`<div class="nt-r"><div class="nt-t">${F.old?`<select aria-label="Item" onchange="noteItem(${i},this.value)"><option value="">Choose item</option>${F.items.map(t=>`<option value="${t.id}" ${t.id===r.itemId?'selected':''}>${esc(t.name)}</option>`).join('')}</select>${F.rows.length>1?`<button type="button" class="btn btn-sm" aria-label="Remove this item" onclick="NF.rows.splice(${i},1);noteDraw()">✕</button>`:''}`:`<b>${esc(r.desc||'Item')}</b><small>${fN(r.sold)} ${esc(r.unit)} at ${fmt(r.orig)} ${inc}${fN(r.tax)?', GST '+fN(r.tax)+'%':''}${r.was?` · already returned ${r.was}`:''}</small>`}</div>
+     <div class="nt-i">${x(i,'qty',r.qty,(F.old?'Quantity':g?(sale?'Returned qty':'Qty sent back'):'For how many')+(r.unit?' ('+esc(r.unit)+')':''))}${x(i,'rate',r.rate,(g||F.old?'Rate ':'Reduce by ')+'₹ '+inc)}<span class="nt-a" id="nt-a${i}"></span></div></div>`).join('')+
+   (F.old?`<button type="button" class="add-row-btn" onclick="noteAddRow()"><i class="ti ti-plus"></i> Add item</button>`:'')+
+   (g?`<label class="nt-c"><input type="checkbox" ${F.stock?'checked':''} onchange="NF.stock=this.checked"> <span><b>${sale?'Put the goods back in stock':'Take the goods out of stock'}</b><small>${sale?'Untick if they are damaged and cannot be sold again':'Untick if they were never added to your stock'}</small></span></label>`:'')+
+   `<div class="nt-s" id="nt-sum"></div>`; noteSum(); }
+function notePts(F,T){ if(!F.lp||!(T.total>0)) return null; const w=loyWith({...F.d},F.ln.concat([{total:T.total,sub:T.sub,taxAmt:T.tax}])); return {back:loyEarn(F.loy,F.lp)-loyEarn(F.loy,w),give:loyUsed(F.lp)-loyUsed(w)}; }
+function noteSplit(F,total){ const inv=r2(Math.min(total,F.due)); return {inv,rest:r2(total-inv)}; }
+function noteSum(){ const F=NF, K=NOTE_K[F.k], e=document.getElementById('nt-sum'); if(!e) return; const T=noteCalc(F), S=noteSplit(F,T.total), sale=F.k==='cn'; F.rows.forEach((r,i)=>{ const a=document.getElementById('nt-a'+i); if(a) a.textContent=fmt(r.amt); });
+  const L=(a,b,c)=>`<div class="${c||''}"><span>${a}</span><b>${b}</b></div>`;
+  e.innerHTML=L('Value before GST',fmt(T.sub))+L('GST',fmt(T.tax))+(T.share?L('Share of the '+K.docName.toLowerCase()+' discount','−'+fmt(-T.share)):'')+(T.round?L('Round off',fmt(T.round)):'')+L(K.name+' total',fmt(T.total),'t')+
+   (()=>{ const p=notePts(F,T); if(!p||(!p.back&&!p.give)) return ''; const b=F.lbal-p.back+p.give; return (p.back?L('Loyalty points taken back',loyN(p.back)):'')+(p.give?L('Used points given back',loyN(p.give)):'')+(b<0?`<p class="nt-n" style="margin:4px 0 0">The customer already used some of these points, so the balance will be ${loyN(b)} until new bills earn it back.</p>`:''); })()+
+   (T.total>0?(S.inv?L(`Reduces the unpaid ${K.docName.toLowerCase()} by`,fmt(S.inv)):'')+(S.rest>0?`<div class="nt-b"><b>${fmt(S.rest)} is extra, because ${F.d?'the '+K.docName.toLowerCase()+' is already paid':'no '+K.docName.toLowerCase()+' of this year is linked'}</b>
+     <label><input type="radio" name="nt-bk" ${F.back==='keep'?'checked':''} onchange="NF.back='keep';noteSum()"> ${sale?'Keep it as the customer\'s advance for the next invoice':'Keep it with the vendor, for the next bill'}</label>
+     <label><input type="radio" name="nt-bk" ${F.back==='pay'?'checked':''} onchange="NF.back='pay';noteSum()"> ${sale?'I am paying it back now':'The vendor paid it back now'}</label>
+     ${F.back==='pay'?`<select aria-label="Paid by" onchange="NF.mode=this.value">${['Cash','UPI','Bank Transfer','Card','Cheque'].map(m=>`<option ${F.mode===m?'selected':''}>${m}</option>`).join('')}</select>`:''}</div>`:''):''); }
+
+/* ── save and cancel: note, stock, money and status change together, or not at all ── */
+async function noteStatus(k,id,was){ const K=NOTE_K[k], d=await db[K.doc].get(id); if(!d||d.status==='Cancelled') return; const p=await (k==='cn'?getInvoicePaidAmount:getBillPaidAmount)(id); let st=d.status;
+  if(was===undefined){ if(st!=='Paid') st=p>=fN(d.total)-0.005?'Paid':p>0?'Partial':st; } else st=p>=fN(d.total)-0.005&&p>0?'Paid':was==='Paid'?'Paid':p>0?'Partial':['Paid','Partial'].includes(was)?K.open:was;
+  if(st!==d.status) await db[K.doc].update(id,{status:st}); }
+let NOTE_BUSY=false;
+async function noteSave(){ const F=NF; if(!F||NOTE_BUSY) return; const K=NOTE_K[F.k], bad=m=>{ toast(m,'error'); }, g=noteGoods(F), no=v('nt-no').trim(), date=v('nt-date');
+  if(!F.d&&!F.old) return bad('Choose the '+K.docName.toLowerCase()); if(F.old&&!F.pid) return bad('Choose the '+K.who.toLowerCase()); if(F.old&&(!String(F.ono||'').trim()||!F.odt)) return bad('Enter the old '+K.docName.toLowerCase()+' number and date');
+  if(!no) return bad(K.name+' number is needed'); if(!date) return bad('Choose the date'); if(F.d&&F.d.date&&date<F.d.date) return bad('The date is before the '+K.docName.toLowerCase()+' date'); if(F.old&&date<F.odt) return bad('The date is before the old '+K.docName.toLowerCase()+' date');
+  for(const r of F.rows){ const q=fN(r.qty), t=fN(r.rate), n=r.desc||'an item'; if(!(q>=0)||!(t>=0)) return bad('Check the numbers for '+n); if(!q||!t) continue; if(F.old&&!r.itemId) return bad('Choose the item'); if(q>(g?r.sold-r.was:r.sold)+1e-6) return bad(n+': only '+fmtQty(g?r.sold-r.was:r.sold)+' '+r.unit+(g?' can be returned':' on the '+K.docName.toLowerCase())); if(t>r.orig+0.011) return bad(n+': the rate cannot be more than '+fmt(r.orig)); }
+  const T=noteCalc(F), rows=F.rows.filter(r=>fN(r.qty)>0&&fN(r.rate)>0); if(!rows.length||!(T.total>0)) return bad(g?'Enter the returned quantity':'Enter how much less per unit');
+  if(T.total>F.left+0.005) return bad('Only '+fmt(F.left)+' is left on this '+K.docName.toLowerCase()+' for a '+K.name.toLowerCase());
+  const party=F.parties.find(p=>p.id===F.pid)||(F.d&&F.d[K.pdata])||{}, pname=(F.d&&F.d[K.pname])||party.name||'', takes=g&&F.stock;
+  NOTE_BUSY=true; let key='';
+  try{ if(F.k==='dn'&&takes&&!invShortOk(await invShort(rows.map(r=>({itemId:r.itemId,qty:r.qty})),[]),'to send back')) return;
+    await db.transaction('rw',db.tables,async()=>{
+    const all=await noteAll(F.k); if(all.some(n=>String(n.no).trim().toUpperCase()===no.toUpperCase())) throw new Error('number '+no+' is already used');
+    if(F.d){ const d=await db[K.doc].get(F.refId), left=d?r2(fN(d.total)-all.filter(n=>noteLive(n)&&n.refId===F.refId).reduce((s,n)=>s+fN(n.total),0)):0; if(!d||['Cancelled','Draft'].includes(d.status)||Math.abs(left-F.left)>0.005) throw new Error('the '+K.docName.toLowerCase()+' was changed. Open this page again'); }
+    const due=F.d?Math.max(0,r2(fN(F.d.total)-await (F.k==='cn'?getInvoicePaidAmount:getBillPaidAmount)(F.refId))):0, S=noteSplit({due},T.total);
+    key=F.k+':'+(all.reduce((m,n)=>Math.max(m,+n.key.slice(3)),0)+1);
+    const base={[K.pid]:F.pid,[K.pname]:pname,refNo:no,date,mode:K.name,txnRef:'',notes:F.why,cnId:key,tdsAmt:0,acc:'',...(F.k==='cn'?{soId:null,soRef:'',advAdj:0}:{})}, refund=F.back==='pay'&&S.rest>0?S.rest:0, mode=F.mode||'Cash';
+    await db.settings.add({key,no,date,refId:F.refId,refNo:F.d?F.d[K.docNo]||'':String(F.ono).trim(),refDate:F.d?F.d.date||'':F.odt,refTotal:F.d?fN(F.d.total):0,refStatus:F.d?F.d.status:'',[K.pid]:F.pid,[K.pname]:pname,[K.pdata]:party,why:F.why,goods:g,stock:takes,gstMode:F.gstMode,
+      rows:rows.map(r=>({src:r.src,itemId:r.itemId,desc:r.desc,unit:r.unit,hsn:r.hsn,h0:r.h0||'',u0:r.u0||'',batch:r.batch,tax:r.tax,qty:fN(r.qty),rate:fN(r.rate),baseAmt:r.baseAmt,amt:r.amt})),sub:T.sub,taxAmt:T.tax,share:T.share,roundOff:T.round,total:T.total,refund,refundMode:refund?mode:'',memo:v('nt-memo').trim(),status:'Active',at:Date.now()});
+    if(takes) for(const r of rows) await (F.k==='cn'?stockBack:stockOut)(r.itemId,fN(r.qty));
+    if(S.inv>0) await db[K.pay].add({...base,[K.link]:F.refId,[K.ref]:F.d[K.docNo]||'',amount:0,adjAmt:S.inv});
+    if(S.rest>0) await db[K.pay].add({...base,[K.link]:null,[K.ref]:'',amount:0,adjAmt:S.rest});
+    if(refund) await db[K.pay].add({...base,[K.link]:null,[K.ref]:'',amount:-refund,adjAmt:0,mode,acc:accDef(mode,date)||'',notes:'Refund for '+no});
+    if(F.d) await noteStatus(F.k,F.refId); });
+  }catch(e){ console.error(e); toast(K.name+' not saved, and nothing was changed: '+e.message,'error'); return; } finally{ NOTE_BUSY=false; }
+  NF=null; toast(K.name+' '+no+' saved'); goTo(K.sec,F.k); }
+async function noteCancel(key){ if(NOTE_BUSY||accNoDel()) return; const k=key.slice(0,2), K=NOTE_K[k], n=await db.settings.get(key); if(!n||!noteLive(n)) return;
+  if(!confirm('Cancel '+K.name+' '+n.no+'?\n\n'+(n.stock?(k==='cn'?'The goods leave your stock again. ':'The goods go back into your stock. '):'')+'The money side is reversed too. The number stays in the list as cancelled.')) return;
+  NOTE_BUSY=true; try{ await db.transaction('rw',db.tables,async()=>{
+    const P=(await db[K.pay].where(K.pid).equals(n[K.pid]).toArray()).filter(p=>p.cnId===key), kept=r2(P.filter(p=>!p[K.link]).reduce((s,p)=>s+fN(p.amount)+fN(p.adjAmt),0));
+    if(k==='cn'&&kept>0.005&&await prAdvAvail(n.customerId,null)<kept-0.005) throw new Error('its credit was already used on another invoice. Remove that advance adjustment first');
+    if(n.stock) for(const r of n.rows) await (k==='cn'?stockOut:stockBack)(r.itemId,fN(r.qty));
+    for(const p of P) await db[K.pay].delete(p.id); await db.settings.update(key,{status:'Cancelled'}); if(n.refId) await noteStatus(k,n.refId,n.refStatus||K.open); });
+    toast(K.name+' '+n.no+' cancelled','info'); }catch(e){ console.error(e); toast('Not cancelled: '+e.message,'error'); } finally{ NOTE_BUSY=false; } render(); }
+
+/* ── list and document ── */
+async function noteList(k){ const K=NOTE_K[k], L=(await noteAll(k)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||+b.key.slice(3)-+a.key.slice(3)); if(!L.length) return emptyState('receipt-refund','No '+K.names.toLowerCase()+' yet.');
+  return wrapTable([K.name+' #',K.who,'Date',K.docName,'Reason','Total','Status',''],L.map(n=>`<tr><td><strong>${esc(n.no)}</strong></td><td>${esc(n[K.pname]||'—')}</td><td>${esc(n.date)}</td><td>${esc(n.refNo||'—')}</td><td>${esc(n.why)}${n.refund?`<div style="font-size:11px;color:var(--t2)">${fmt(n.refund)} paid back · ${esc(n.refundMode)}</div>`:''}</td><td>${fmt(n.total)}</td><td>${badge(n.status)}</td>
+    <td class="lt-actions"><button class="btn btn-sm btn-outline" onclick="notePrint('${n.key}')" title="Print or share"><i class="ti ti-printer"></i> Print</button>${noteLive(n)?`<button class="btn btn-sm btn-danger" onclick="noteCancel('${n.key}')" title="Cancel this note"><i class="ti ti-ban"></i> Cancel</button>`:''}</td></tr>`)); }
+async function noteHtml(k,n){ const K=NOTE_K[k], p=(n[K.pid]&&await db[K.ptab].get(n[K.pid]))||n[K.pdata]||{}, inter=String(p.pos||p.state||co.state||'').trim().toLowerCase()!==String(co.state||'').trim().toLowerCase(), s=splitTax(inter,fN(n.taxAmt));
+  const TH=(t,a)=>`<th style="padding:8px 5px;border-bottom:2px solid #1d9e75;text-align:${a||'right'};font-size:10px;color:#64748b;white-space:nowrap">${t}</th>`, TD=(t,a)=>`<td style="padding:6px 5px;border-bottom:1px solid #e5e7eb;text-align:${a||'right'}">${t}</td>`, row=(a,b,big)=>`<div style="display:flex;gap:16px;${big?'font-weight:800;font-size:16px;padding-top:7px;border-top:2px solid #1d9e75;margin-top:5px':''}"><span>${a}</span><span style="min-width:105px;text-align:right;font-weight:600">${b}</span></div>`;
+  const box=(t,b)=>`<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px"><div style="font-size:10px;font-weight:800;margin-bottom:8px;padding-bottom:5px;letter-spacing:.06em;color:#64748b;border-bottom:1px solid #e2e8f0">${t}</div><div style="color:#64748b;font-size:11px;line-height:1.7">${b}</div></div>`;
+  return `<div style="font-family:SBRupee,Arial,sans-serif;color:#1e293b">${noteLive(n)?'':'<div style="border:2px solid #dc2626;color:#dc2626;font-weight:800;text-align:center;padding:6px;margin-bottom:12px">CANCELLED</div>'}
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:16px;border-bottom:3px solid #1d9e75;margin-bottom:18px"><div>${docLogo(58)}<div style="font-size:16.5px;font-weight:800;color:#1d9e75;line-height:1.25">${esc(co.name)}</div>
+      <div style="font-size:11px;color:#64748b;line-height:1.7;margin-top:5px">${[co.addr,[co.city,co.state,co.pin].filter(Boolean).join(', '),co.phone&&'Ph: '+co.phone,co.gstin&&'GSTIN: '+co.gstin].filter(Boolean).map(esc).join('<br>')}${coExtraHtml()}</div></div>
+      <div style="text-align:right"><div style="font-size:16.5px;font-weight:900;letter-spacing:1px">${K.name.toUpperCase()}</div><div style="font-size:11px;color:#64748b;line-height:2;margin-top:8px">No.: <strong>${esc(n.no)}</strong><br>Date: <strong>${dpDMY(n.date)}</strong></div></div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px">${box(K.who.toUpperCase(),`<b style="font-size:13px;color:#1e293b">${esc(n[K.pname]||p.name||'')}</b><br>${[p.addr,[p.city,p.pin].filter(Boolean).join(', ')].filter(Boolean).map(esc).join('<br>')}${p.state?'<br>'+stWithCode(p.state,p.gstin):''}${p.gstin?'<br>GSTIN: '+esc(p.gstin):''}${p.phone?'<br>Ph: '+esc(p.phone):''}`)}${box('AGAINST',`${K.docName} No.: <strong>${esc(n.refNo||'')}</strong><br>${K.docName} date: <strong>${dpDMY(n.refDate)}</strong><br>Reason: <strong>${esc(n.why)}</strong>`)}</div>
+    <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px"><thead style="display:table-header-group"><tr style="background:#f0fdf9">${TH('S.No.','center')}${TH('Item','left')}${TH('HSN','center')}${TH('Qty','center')}${TH(n.goods?'Rate (₹)':'Reduced by (₹)')}${TH('GST','center')}${TH('Taxable (₹)')}${TH('Amount (₹)')}</tr></thead><tbody>${n.rows.map((r,i)=>`<tr>${TD(i+1,'center')}${TD(esc(r.desc),'left')}${TD(esc(r.hsn||'—'),'center')}${TD(fN(r.qty)+' '+esc(r.unit),'center')}${TD(fmt(r.rate))}${TD(fN(r.tax)?fN(r.tax)+'%':'—','center')}${TD(fmt(r.baseAmt))}${TD(fmt(r.amt))}</tr>`).join('')}</tbody></table>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:12.5px;margin-top:10px;page-break-inside:avoid;break-inside:avoid">${row('Taxable value',fmt(n.sub))}${fN(n.taxAmt)?inter?row('IGST',fmt(s.igst)):row('CGST',fmt(s.cgst))+row('SGST',fmt(s.sgst)):''}${fN(n.share)?row('Share of discount','-'+fmt(-n.share)):''}${fN(n.roundOff)?row('Round off',(n.roundOff<0?'-':'')+fmt(Math.abs(n.roundOff))):''}${row(K.name+' total',fmt(n.total),1)}</div>
+    ${n.memo?`<div style="font-size:11.5px;margin-top:14px;white-space:pre-line">${esc(n.memo)}</div>`:''}<div style="text-align:right;font-size:11.5px;margin-top:46px">For <b>${esc(co.name)}</b><br><br><br>Authorised signatory</div></div>`; }
+async function notePrint(key){ const k=key.slice(0,2), K=NOTE_K[k], n=await db.settings.get(key); if(!n) return; await psOpen(); await loadItemDesc(); const h=await noteHtml(k,n); window._bothMode=false; window._paperHtml=h; psSetParts([h]); window._paperRef={label:K.name,no:n.no}; window._paperName=docFileName(K.name,n.date,n.no,n[K.pname]); window._shareTo=psTo(n,K.name,n.no,k==='dn'?'v':'c'); paperViewerOpen(); }
+
+/* ── GST: sheets for notes ── */
+const gstBig=d=>String(d||'')>='2024-08-01'?100000:250000;   // B2C large limit: ₹1 lakh from 1 Aug 2024 (Notification 12/2024), ₹2.5 lakh before
+const gstNoteBig=l=>!l.gstin&&l.inter&&l.inv.refBig;
+function gstNoteSheets(nl){ const S=(o,l)=>{ const s=splitTax(l.inter,-l.tx); o['Taxable Value']+=-l.base; o['Integrated Tax']+=s.igst; o['Central Tax']+=s.cgst; o['State/UT Tax']+=s.sgst; }, B=l=>({'Note Number':l.inv.invNo,'Note Date':l.inv.date,'Note Type':'C','Place Of Supply':stLabel(l.pos),'Original Invoice No.':l.inv.refNo,'Original Invoice Date':l.inv.refDate,'Note Value':-l.inv.total,'Rate %':l.rate,'Taxable Value':0,'Integrated Tax':0,'Central Tax':0,'State/UT Tax':0,'Cess':0});
+  return {'CDNR':groupSum(nl.filter(l=>l.gstin),l=>l.inv.id+'|'+l.rate,l=>({'GSTIN/UIN of Recipient':l.gstin,'Receiver Name':l.c.name||l.inv.custName||'',...B(l)}),S).map(rr),'CDNUR':groupSum(nl.filter(gstNoteBig),l=>l.inv.id+'|'+l.rate,l=>({'UR Type':'B2CL',...B(l)}),S).map(rr)}; }
+
+{ const st=document.createElement('style'); st.textContent=`@media(min-width:769px){#cnt .lt:has(.inv-chk,.bill-chk) td.lt-actions{flex-wrap:wrap;min-width:290px;max-width:400px}#cnt .lt:has(.inv-chk,.bill-chk) td>select{min-width:88px}}#inv-more{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:14px;font-size:12.5px;color:#475569}#inv-more:empty{display:none}#inv-more .btn{min-height:40px;padding:0 18px}.nt-n{font-size:13px;color:#475569;margin:0 0 12px}.nt-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 8px;font-size:14px}.nt-r{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fff}.nt-t{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}.nt-t b{font-size:14px;overflow-wrap:anywhere}.nt-t small,.nt-c small{display:block;width:100%;font-size:12px;color:#64748b}.nt-t select{flex:1;min-width:0}.nt-i{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-top:8px}.nt-i label{font-size:12px;color:#475569;min-width:0}.nt-i input{width:100%;margin-top:3px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;min-height:40px}.nt-a{min-width:86px;text-align:right;font-weight:700;padding-bottom:10px}.nt-c{display:flex;gap:10px;align-items:center;margin:12px 0;font-size:13.5px}.nt-c input,.nt-b input{width:18px;height:18px;margin:0;flex:0 0 auto;accent-color:#1d9e75}.nt-s{border-top:1px solid var(--border);padding-top:10px;margin:12px 0;font-size:13.5px}.nt-s>div:not(.nt-b){display:flex;justify-content:space-between;gap:12px;padding:3px 0}.nt-s .t{font-size:17px;border-top:1px solid var(--border);margin-top:4px;padding-top:7px!important}.nt-b{background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:10px 12px;margin-top:8px}.nt-b label{display:flex;gap:9px;align-items:center;padding:7px 0}.nt-b select{padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;min-height:40px}`; document.head.appendChild(st); }
 </script>
 </body>
 </html>

@@ -1,5 +1,21 @@
 # What changed in each version
 
+## 2.3 (01-01-2027)
+
+- Credit notes: record goods a customer returned, or a price you reduced later. Stock, balance, profit and GST reports are updated, and it prints or shares as PDF
+- Debit notes: the same for goods you send back to a vendor
+- A credit can reduce the unpaid invoice, stay as the customer's advance, or be paid back
+- The invoice list opens much faster when you have thousands of invoices. It shows 100 at a time, and search, filters, sorting, Select All and Excel still cover all of them
+- Loyalty points: a credit note takes back the points earned on the returned part, and gives back points the customer had used on it
+- If saving an invoice fails, nothing is changed. The invoice, its stock and its payments are always saved together
+- A GRN is saved together with its stock, or not at all
+- The invoice page asks before it sells more than you have in stock
+- The home page reminds you to turn on the daily backup after your first few entries
+- The home page also opens faster with many payments
+- On a computer, the Edit and Delete buttons of invoices and bills are no longer cut off at the right
+- Editing a paid bill no longer turns it back to Open
+- GSTR-1: inter-state sales to unregistered customers are listed one by one from ₹1 lakh, the limit since August 2024
+
 ## 2.1.2 (31-12-2026)
 
 - Daily backup can sign in to your own Google Drive and save there with one tap a day. Restore from Drive is in the same place
