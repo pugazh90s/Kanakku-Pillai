@@ -1,5 +1,15 @@
 # What changed in each version
 
+## 2.4 (02-01-2027)
+
+- Excel invoice import: every total is now a whole rupee, the same as the Grand Total in your sheet, with the paise shown as Round off. Invoices marked FALSE under Round Off keep their paise
+- The import tells you which invoices do not match the sheet before you save
+- Correct round-off: a button on the Invoices page that corrects the invoices you imported earlier. It can match them with your Excel, and shows the list before it saves
+- GST typed as 0.00000001% in the Excel is now read as 0%, so bills no longer show 1e-8%
+- On a computer, the search area and the column headings stay in view while you scroll a list
+- Invoices and other documents on a computer: the page scrolls, and View shows the full page or 100%, 125% or 150%. A document of two or more pages shows as separate sheets, split where the PDF splits. Printing is the same as before
+- Documents of two or more pages: the line "continued from page 1" on the next page is now bold, like "Continued on page 2"
+
 ## 2.3 (01-01-2027)
 
 - Credit notes: record goods a customer returned, or a price you reduced later. Stock, balance, profit and GST reports are updated, and it prints or shares as PDF

@@ -128,6 +128,7 @@ textarea{resize:vertical;min-height:60px}
 .lt tr:last-child td{border-bottom:none}
 .lt tr:hover td{background:#f8fafc}
 .lt-actions{display:flex;gap:5px;align-items:center}
+@media(min-width:761px){.lt td>select[onchange^="quick"]{min-width:88px}.lt td.lt-actions{flex-wrap:wrap}.lt td>select[onchange^="quickInv"]{width:88px}tr:has(>td>select[onchange^="quickInv"])>.lt-actions{min-width:330px}}
 
 /* ─── Badges ─────────────────────────────── */
 .bd{display:inline-flex;align-items:center;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:600;white-space:nowrap}
@@ -1267,7 +1268,7 @@ const MENU = [
 
 const openSecs = new Set(['purchase','inventory','sales','expenses','more']);
 
-const APP_VER=[{"v": "2.3", "d": "2027-01-01", "t": ["Credit notes: record goods a customer returned, or a price you reduced later. Stock, balance, profit and GST reports are updated, and it prints or shares as PDF", "Debit notes: the same for goods you send back to a vendor", "A credit can reduce the unpaid invoice, stay as the customer's advance, or be paid back", "The invoice list opens much faster when you have thousands of invoices. It shows 100 at a time, and search, filters, sorting, Select All and Excel still cover all of them", "Loyalty points: a credit note takes back the points earned on the returned part, and gives back points the customer had used on it", "If saving an invoice fails, nothing is changed. The invoice, its stock and its payments are always saved together", "A GRN is saved together with its stock, or not at all", "The invoice page asks before it sells more than you have in stock", "The home page reminds you to turn on the daily backup after your first few entries", "The home page also opens faster with many payments", "On a computer, the Edit and Delete buttons of invoices and bills are no longer cut off at the right", "Editing a paid bill no longer turns it back to Open", "GSTR-1: inter-state sales to unregistered customers are listed one by one from ₹1 lakh, the limit since August 2024"]}, {"v": "2.1.2", "d": "2026-12-31", "t": ["Daily backup can sign in to your own Google Drive and save there with one tap a day. Restore from Drive is in the same place"]}, {"v": "2.1.1", "d": "2026-12-31", "t": ["Google Drive sign-in for the daily backup is being tested. It will show for everyone after Google's check"]}, {"v": "2.1", "d": "2026-12-31", "t": ["Small shop: a new business type with a simple home page, Cash Book and Credit Book. Every other menu is optional", "Import Statement is now inside Bank in the menu. It asks which bank, payment gateway or petty cash account the file is for, and finds it from the file when it can", "Gateway settlements: one bank credit is matched to the customer payments in it, and the charge is worked out and saved as an expense", "Reads the settlement report of a payment gateway, with charge and GST", "Bank to bank and petty cash lines are found and counted only once", "Each account shows if its statement matches the book", "Daily backup: one file with every company and year, saved to your Google Drive app, a folder or Downloads. It is off until you turn it on in Data Import & Export"]}, {"v": "2.0", "d": "2026-12-31", "t": ["Petty cash, bank and payment gateway accounts in the menu, each with the name you give and its own book", "Choose the account on payments, POS bills and expenses. Gateway charges are saved as an expense", "Business Type & Menus: tick one or more types and hide the menus you don't use", "Services with a rate per hour, month or project, without stock", "Repeat Invoices: a draft for you to check when the next one is due", "My Companies: keep several companies, each with its own data", "Stronger protection against harmful content in imported files"]}, {"v": "1.9", "d": "2026-12-31", "t": ["POS bill fits on one phone screen, with 4 items in view", "Smaller buttons on Loyalty Points and Delivery Challans on the phone", "Delivery Challans opens as small cards on the phone, with search and filter on top"]}, {"v": "1.8", "d": "2026-12-31", "t": ["The app version and this list of updates"]}, {"v": "1.7", "d": "2026-12-30", "t": ["Delivery Challans page lists every challan, with Edit DC and Dispatch buttons", "Date format, 12 or 24 hour time, and date only or date and time for each document", "Payment type and paid amount on A4 and A5 documents", "Document lists start with the newest number"]}, {"v": "1.6", "d": "2026-12-30", "t": ["POS Billing asks for Invoice or Sales Order when you open it", "Loyalty points for old invoices"]}, {"v": "1.5", "d": "2026-12-30", "t": ["Uploaded photos suggest the matching items", "A4 and A5 bills print straight from POS"]}, {"v": "1.4", "d": "2026-12-29", "t": ["Barcode label printing for sales items"]}, {"v": "1.3", "d": "2026-12-29", "t": ["Product photos in POS, lists and documents", "Arrow keys in the POS search lists"]}, {"v": "1.2", "d": "2026-12-29", "t": ["Barcode scanning in POS with the camera or a scanner"]}, {"v": "1.1", "d": "2026-12-29", "t": ["Phone layout for every page"]}, {"v": "1.0", "d": "2026-12-28", "t": ["First version"]}];
+const APP_VER=[{"v": "2.4", "d": "2027-01-02", "t": ["Excel invoice import: every total is now a whole rupee, the same as the Grand Total in your sheet, with the paise shown as Round off. Invoices marked FALSE under Round Off keep their paise", "The import tells you which invoices do not match the sheet before you save", "Correct round-off: a button on the Invoices page that corrects the invoices you imported earlier. It can match them with your Excel, and shows the list before it saves", "GST typed as 0.00000001% in the Excel is now read as 0%, so bills no longer show 1e-8%", "On a computer, the search area and the column headings stay in view while you scroll a list", "Invoices and other documents on a computer: the page scrolls, and View shows the full page or 100%, 125% or 150%. A document of two or more pages shows as separate sheets, split where the PDF splits. Printing is the same as before", "Documents of two or more pages: the line \"continued from page 1\" on the next page is now bold, like \"Continued on page 2\""]}, {"v": "2.3", "d": "2027-01-01", "t": ["Credit notes: record goods a customer returned, or a price you reduced later. Stock, balance, profit and GST reports are updated, and it prints or shares as PDF", "Debit notes: the same for goods you send back to a vendor", "A credit can reduce the unpaid invoice, stay as the customer's advance, or be paid back", "The invoice list opens much faster when you have thousands of invoices. It shows 100 at a time, and search, filters, sorting, Select All and Excel still cover all of them", "Loyalty points: a credit note takes back the points earned on the returned part, and gives back points the customer had used on it", "If saving an invoice fails, nothing is changed. The invoice, its stock and its payments are always saved together", "A GRN is saved together with its stock, or not at all", "The invoice page asks before it sells more than you have in stock", "The home page reminds you to turn on the daily backup after your first few entries", "The home page also opens faster with many payments", "On a computer, the Edit and Delete buttons of invoices and bills are no longer cut off at the right", "Editing a paid bill no longer turns it back to Open", "GSTR-1: inter-state sales to unregistered customers are listed one by one from ₹1 lakh, the limit since August 2024"]}, {"v": "2.1.2", "d": "2026-12-31", "t": ["Daily backup can sign in to your own Google Drive and save there with one tap a day. Restore from Drive is in the same place"]}, {"v": "2.1.1", "d": "2026-12-31", "t": ["Google Drive sign-in for the daily backup is being tested. It will show for everyone after Google's check"]}, {"v": "2.1", "d": "2026-12-31", "t": ["Small shop: a new business type with a simple home page, Cash Book and Credit Book. Every other menu is optional", "Import Statement is now inside Bank in the menu. It asks which bank, payment gateway or petty cash account the file is for, and finds it from the file when it can", "Gateway settlements: one bank credit is matched to the customer payments in it, and the charge is worked out and saved as an expense", "Reads the settlement report of a payment gateway, with charge and GST", "Bank to bank and petty cash lines are found and counted only once", "Each account shows if its statement matches the book", "Daily backup: one file with every company and year, saved to your Google Drive app, a folder or Downloads. It is off until you turn it on in Data Import & Export"]}, {"v": "2.0", "d": "2026-12-31", "t": ["Petty cash, bank and payment gateway accounts in the menu, each with the name you give and its own book", "Choose the account on payments, POS bills and expenses. Gateway charges are saved as an expense", "Business Type & Menus: tick one or more types and hide the menus you don't use", "Services with a rate per hour, month or project, without stock", "Repeat Invoices: a draft for you to check when the next one is due", "My Companies: keep several companies, each with its own data", "Stronger protection against harmful content in imported files"]}, {"v": "1.9", "d": "2026-12-31", "t": ["POS bill fits on one phone screen, with 4 items in view", "Smaller buttons on Loyalty Points and Delivery Challans on the phone", "Delivery Challans opens as small cards on the phone, with search and filter on top"]}, {"v": "1.8", "d": "2026-12-31", "t": ["The app version and this list of updates"]}, {"v": "1.7", "d": "2026-12-30", "t": ["Delivery Challans page lists every challan, with Edit DC and Dispatch buttons", "Date format, 12 or 24 hour time, and date only or date and time for each document", "Payment type and paid amount on A4 and A5 documents", "Document lists start with the newest number"]}, {"v": "1.6", "d": "2026-12-30", "t": ["POS Billing asks for Invoice or Sales Order when you open it", "Loyalty points for old invoices"]}, {"v": "1.5", "d": "2026-12-30", "t": ["Uploaded photos suggest the matching items", "A4 and A5 bills print straight from POS"]}, {"v": "1.4", "d": "2026-12-29", "t": ["Barcode label printing for sales items"]}, {"v": "1.3", "d": "2026-12-29", "t": ["Product photos in POS, lists and documents", "Arrow keys in the POS search lists"]}, {"v": "1.2", "d": "2026-12-29", "t": ["Barcode scanning in POS with the camera or a scanner"]}, {"v": "1.1", "d": "2026-12-29", "t": ["Phone layout for every page"]}, {"v": "1.0", "d": "2026-12-28", "t": ["First version"]}];
 const verSeen=()=>{ try{ return localStorage.getItem('sb_ver_seen')===APP_VER[0].v; }catch(e){ return true; } };
 const verTag=()=>`<button type="button" class="ver-tag" onclick="verOpen()" title="See what changed in each update">Version ${APP_VER[0].v}${verSeen()?'':'<b>New</b>'}<span>What's new</span></button>`;
 function verOpen(){ try{ localStorage.setItem('sb_ver_seen',APP_VER[0].v); }catch(e){} document.querySelectorAll('.ver-tag b').forEach(e=>e.remove());
@@ -2437,7 +2438,7 @@ function vpDraw(doc,M,pg,o){
 
 /* Main: html -> PDF Blob. opt: {paper:'A4'|'A5'|'A5x2', orient, widthMM (layout width), css, name} */
 async function vpMakePdf(html,opt){
-  opt=opt||{}; const J=await vpLoad();
+  opt=opt||{}; const J0=await vpLoad(), J=opt.J||J0;   // J: another page maker, such as the pages on screen
   const paper=opt.paper||'A4', land=opt.orient==='landscape'||paper==='A5x2';
   const pw=paper==='A5'?(land?210:148):(land?297:210), ph=paper==='A5'?(land?148:210):(land?210:297), mg=opt.margin!=null?opt.margin:(paper==='A5'?6:paper==='A5x2'?5:10);
   const layoutMM=opt.widthMM||(paper==='A5'?200:paper==='A5x2'?192:pw-2*mg);
@@ -2456,7 +2457,7 @@ async function vpMakePdf(html,opt){
     const ref=opt.ref||null;
     const cont=(pg,x0,w)=>{ if(pg.of<2) return; doc.setFont('VPSans','normal'); doc.setFontSize(paper==='A5x2'?7:8.5); doc.setTextColor(30,30,30); doc.setCharSpace(0);
       const what=ref?((ref.label||'Document')+(ref.no?' No. '+ref.no:'')):'';
-      if(pg.no>1){ doc.text((what?what+' — ':'')+'continued from page '+(pg.no-1),x0,mg+3.2); doc.text('Page '+pg.no+' of '+pg.of,x0+w,mg+3.2,{align:'right'});
+      if(pg.no>1){ doc.setFont('VPSans','bold'); doc.text((what?what+' — ':'')+'continued from page '+(pg.no-1),x0,mg+3.2); doc.setFont('VPSans','normal'); doc.text('Page '+pg.no+' of '+pg.of,x0+w,mg+3.2,{align:'right'});
         doc.setDrawColor(120,120,120); doc.setLineWidth(0.2); doc.line(x0,mg+4.6,x0+w,mg+4.6); }
       if(pg.no<pg.of){ doc.setDrawColor(120,120,120); doc.setLineWidth(0.2); doc.line(x0,ph-mg-4.4,x0+w,ph-mg-4.4);
         doc.text('Page '+pg.no+' of '+pg.of,x0,ph-mg-1); doc.setFont('VPSans','bold'); doc.text((what?what+' — ':'')+'Continued on page '+(pg.no+1)+' …',x0+w,ph-mg-1,{align:'right'}); } };
@@ -3106,6 +3107,7 @@ async function renderExportPage(){
   <div class="form-card" style="max-width:860px;margin-top:14px">
     <div class="section-hdr"><i class="ti ti-file-spreadsheet"></i>Other imports</div>
     <div id="oi-ui"></div>
+    <div style="margin-top:10px"><button class="btn btn-sm btn-outline" onclick="roOpen()"><i class="ti ti-coin-rupee"></i> Correct round-off in old imported invoices</button></div>
     <div id="imp-box" style="margin-top:12px"></div>
     <div id="pi-box" style="margin-top:12px;display:none"></div>
   </div>
@@ -3579,6 +3581,13 @@ async function impPickFile(inp){
   }catch(e){ console.error(e); box.innerHTML=`<div class="alert alert-warn">Could not read file: ${esc(e.message)}</div>`; }
 }
 function impSheets(){ return XLSX.utils.sheet_to_json; }
+/* Invoice total from the sheet: whole rupees (the bill's own Grand Total when it is within ₹1), or paise kept where "Round Off" is FALSE.
+   adj/roundOff are split the way saveInv reads them, so opening and saving the invoice keeps the same total. */
+function impRound(sub,tax,sheet,flag){
+  const s=r2(sub), t=r2(tax), raw=r2(s+t), keep=/^(false|no|n)$/i.test(String(flag).trim()), near=sheet>0&&Math.abs(sheet-raw)<=1;
+  const total=keep?(near?r2(sheet):raw):(near&&Number.isInteger(r2(sheet))?r2(sheet):Math.round(raw));
+  return {sub:s,tax:t,total,adj:r2(total-raw),roundOff:keep?0:r2(Math.round(raw)-raw),off:sheet>0&&!near};
+}
 async function impAnalyse(){
   const box=document.getElementById('imp-box');
   const selC=document.getElementById('imp-cs'), selI=document.getElementById('imp-is');
@@ -3603,7 +3612,7 @@ async function impAnalyse(){
     const no=String(pick(r,['invoiceno','invno','invoicenumber','invoice'])).trim(); if(!no){ blank++; return; }
     if(!groups.has(no)) groups.set(no,[]); groups.get(no).push(r);
   });
-  const invs=[], newItems=new Map(); let sumCalc=0,sumSheet=0,noCustomer=new Set(), autoCust=new Map();
+  const invs=[], newItems=new Map(); let sumCalc=0,sumSheet=0,sumRnd=0,noCustomer=new Set(), autoCust=new Map();
   groups.forEach((rs,no)=>{
     if(exInv.has(no)){ skipDup++; return; }
     const h=rs[0];
@@ -3614,7 +3623,7 @@ async function impAnalyse(){
       const qty=toNum(pick(r,['qty','quantity'])), rate0=toNum(pick(r,['rate','price','unitprice']));
       if(!desc||(qty===0&&rate0===0)) return;
       let dp=toPct(pick(r,['discount','disc','discount'])); if(dp<0||dp>100) dp=0;
-      const rate=rate0*(1-dp/100), t=toPct(pick(r,['gst','gst%','gstrate','taxrate','tax']));
+      const rate=rate0*(1-dp/100), t=r2(toPct(pick(r,['gst','gst%','gstrate','taxrate','tax'])));
       const hsn=String(pick(r,['hsn','hsncode','hsnsac'])).trim(), unit=String(pick(r,['unit','uom'])).trim()||'Nos';
       const base=qty*rate, tx=base*t/100; sub+=base; tax+=tx;
       rows.push({desc,hsn,unit,qty,rate,tax:String(t),discPct:dp,baseAmt:base,amt:base+tx});
@@ -3623,14 +3632,14 @@ async function impAnalyse(){
     const ship=toNum(pick(h,['shippinghandlingcost','shipping','shippingcharges','shippinghandling']));
     if(ship>0){ rows.push({desc:'Shipping & Handling',hsn:'',unit:'Nos',qty:1,rate:ship,tax:'0',discPct:0,baseAmt:ship,amt:ship,isShipping:true}); sub+=ship; }
     if(!rows.length) return;
-    const total=sub+tax, sheetTotal=toNum(pick(h,['grandtotal','total','invoicetotal']));
+    const sheetTotal=toNum(pick(h,['grandtotal','total','invoicetotal'])), R=impRound(sub,tax,sheetTotal,pick(h,['roundoff','roundedoff'])), total=R.total; sub=R.sub; tax=R.tax; sumRnd+=R.adj;
     sumCalc+=total; sumSheet+=(sheetTotal||total);
     const ck=nrm(cname); if(!cByName.has(ck)&&!newCust.has(ck)){ noCustomer.add(cname); if(!autoCust.has(ck)) autoCust.set(ck,{name:cname,company:'',phone:'',email:'',addr:String(pick(h,['address'])).trim(),city:'',state:'',pin:'',country:'India',gstin:'',gstType:'Retail Customer',pos:'',ob:0}); }
     const cc=String(pick(h,['cashcredit','cashcredit','paymenttype','mode'])).trim();
     const pr=pick(h,['paymentreceived','paid','received']); let paid=0;
     const prn=toNum(pr); if(prn>0) paid=prn; else if(/^(yes|y|true|paid|received|done)$/i.test(String(pr).trim())) paid=total; else if(/cash/i.test(cc)) paid=total;
     const extra=[['Consignee',pick(h,['consigneename','consignee'])],['Transport',pick(h,['transportmode','transport'])],['Tracking/Vehicle',pick(h,['trackingvehicleno','trackingno','vehicleno'])]].filter(x=>String(x[1]).trim()).map(x=>x[0]+': '+String(x[1]).trim());
-    invs.push({no,cname,ck,date:toYMD(pick(h,['date','invoicedate'])),rows,sub,tax,total,sheetTotal,paid,cc,
+    invs.push({no,cname,ck,date:toYMD(pick(h,['date','invoicedate'])),rows,sub,tax,total,adj:R.adj,roundOff:R.roundOff,off:R.off,sheetTotal,paid,cc,
       meta:{consignee:String(pick(h,['consigneename','consignee'])).trim(),transport:String(pick(h,['transportmode','transport'])).trim(),trackingNo:String(pick(h,['trackingvehicleno','trackingno','vehicleno'])).trim(),poNo:String(pick(h,['ponumber','pono'])).trim(),poDate:toYMD(pick(h,['podate'])),supplyDate:toYMD(pick(h,['dateofsupply'])),shipAddr:String(pick(h,['address'])).trim()},
       notes:extra.join(' | ')});
   });
@@ -3649,7 +3658,7 @@ async function impAnalyse(){
       <tr><td>Customers found only in invoices (will be added)</td><td class="text-right fw-600">${autoCust.size}</td><td style="color:var(--t3)">${[...noCustomer].slice(0,3).map(esc).join(', ')}${noCustomer.size>3?'…':''}</td></tr>
       <tr><td>Items to add</td><td class="text-right fw-600">${newItems.size}</td><td style="color:var(--t3)">created from invoice product names</td></tr>
       <tr><td>Invoices to import</td><td class="text-right fw-600">${invs.length}</td><td style="color:var(--t3)">${skipDup} already in the app skipped${dates.length?` · ${dates[0]} to ${dates[dates.length-1]}`:''}</td></tr>
-      <tr><td>Total value (calculated)</td><td class="text-right fw-600">${fmt(sumCalc)}</td><td style="color:var(--t3)">sheet Grand Total ${fmt(sumSheet)} · difference ${fmt(sumSheet-sumCalc)} (round-off)</td></tr>
+      <tr><td>Total value (after round-off)</td><td class="text-right fw-600">${fmt(sumCalc)}</td><td style="color:var(--t3)">sheet Grand Total ${fmt(sumSheet)} · difference ${fmt(r2(sumSheet-sumCalc))} · round-off included ${r2(sumRnd)<0?'−':''}${fmt(Math.abs(r2(sumRnd)))}</td></tr>${(L=>L.length?`<tr><td>Total does not match the sheet</td><td class="text-right fw-600" style="color:#b45309">${L.length}</td><td style="color:#b45309">${L.slice(0,5).map(i=>esc(i.no)+': '+fmt(i.total)+', sheet '+fmt(i.sheetTotal)).join(' · ')}${L.length>5?'…':''}. Please check the rate, GST or discount.</td></tr>`:'')(invs.filter(i=>i.off))}
       <tr><td>Payment status from sheet</td><td class="text-right fw-600">${nPaid} paid</td><td style="color:var(--t3)">${nPart} part-paid · ${invs.length-nPaid-nPart} unpaid</td></tr>
     </tbody></table>
     <div class="fr">
@@ -3660,6 +3669,55 @@ async function impAnalyse(){
     <div style="margin-top:12px"><button class="btn bp" id="imp-go" onclick="impRun()" ${invs.length||newCust.size?'':'disabled'}><i class="ti ti-database-import"></i> Import now</button></div>
     <div id="imp-prog" style="font-size:12px;color:var(--t3);margin-top:8px"></div>`;
 }
+
+/* ── Correct round-off in invoices already imported from Excel ── */
+let _ro=null;
+const roCan=i=>i.imported&&!i.importedFrom&&i.status!=='Cancelled'&&!fN(i.loyPts)&&Math.abs(r2(fN(i.adj)-fN(i.roundOff)))<=1;
+/* a GST cell of 0.00000001% in the Excel was saved as the rate 1e-8 */
+const roTiny=t=>fN(t)>0&&fN(t)<0.005, roTinyDoc=d=>(d.rows||[]).some(r=>roTiny(r.tax));
+const roHas=L=>L.some(i=>roTinyDoc(i)||roCan(i)&&!i.rndOk&&!Number.isInteger(r2(i.total)));
+async function roOpen(){ _ro={sheet:null,file:''}; loyModal('<div id="ro-box">Reading invoices…</div>',720); await roList(); }
+/* one row per invoice whose total changes; the Excel's Grand Total and Round Off columns are used when the file is chosen */
+async function roList(){ const [I,P]=await Promise.all([db.inv.toArray(),db.payR.toArray()]), by=new Map(); P.forEach(p=>{ if(p.invoiceId) by.set(p.invoiceId,[...(by.get(p.invoiceId)||[]),p]); });
+  const L=[], off=[]; let miss=0;
+  for(const i of I.filter(roCan)){ const s=_ro.sheet&&_ro.sheet.get(nrm(i.invNo)); if(_ro.sheet&&!s) miss++;
+    const sub=fN(i.sub), tax=fN(i.taxAmt), R=impRound(sub,tax,s?s.total:0,s?s.flag:''); if(s&&R.off){ off.push({i,t:s.total}); continue; }
+    if(Math.abs(fN(i.total)-r2(sub)-r2(tax)-fN(i.adj))>0.02) continue;
+    const old=r2(i.total); if(old===R.total) continue;
+    const pays=by.get(i.id)||[], paid=pays.reduce((a,p)=>a+fN(p.amount)+fN(p.tdsAmt)+fN(p.adjAmt)+fN(p.advAdj),0), last=pays.filter(p=>fN(p.amount)>1).pop();
+    L.push({id:i.id,no:i.invNo,cust:i.custName||'',raw:i.total,old,R,keep:!!s&&!Number.isInteger(R.total),pay:last&&Math.abs(paid-fN(i.total))<0.0101&&Math.abs(paid-R.total)>0.0001?{id:last.id,amount:last.amount,to:r2(fN(last.amount)+R.total-paid)}:null}); }
+  L.sort((a,b)=>String(b.no).localeCompare(String(a.no),undefined,{numeric:true})); const tiny=I.filter(roTinyDoc).map(i=>i.invNo).sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true})), keeps=_ro.sheet?I.filter(i=>roCan(i)&&!i.rndOk&&!L.some(x=>x.id===i.id)&&!Number.isInteger(r2(i.total))&&!off.some(o=>o.i.id===i.id)&&_ro.sheet.has(nrm(i.invNo))).map(i=>i.id):[];
+  const items=(await db.items.toArray()).filter(i=>roTiny(i.taxRate)).length; Object.assign(_ro,{L,off,miss,tiny,keeps,items}); roDraw(); }
+function roDraw(){ const e=document.getElementById('ro-box'); if(!e) return; const {L,off,miss,sheet,file,tiny,items}=_ro, np=L.filter(x=>x.pay).length;
+  e.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:16px">Correct round-off in old imported invoices</b><button class="btn btn-sm" onclick="loyClose()" aria-label="Close">✕</button></div>
+  <p style="font-size:13px;color:#475569;margin:8px 0 12px;line-height:1.5">Totals become whole rupees and the paise are shown as Round off. Taxable value, GST and stock do not change. Nothing is saved until you press the button below.</p>
+  <div style="border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 260px;line-height:1.5">${sheet?`<b>Matched with ${esc(file)}</b><br>Uses its Grand Total and Round Off columns.${miss?' '+miss+' invoice'+(miss>1?'s are':' is')+' not in this file and '+(miss>1?'are':'is')+' rounded to the nearest rupee.':''}`:`<b>Choose your invoice Excel first (recommended)</b><br>Totals then match its Grand Total, and invoices marked FALSE under Round Off keep their paise. Without it, every total is rounded to the nearest rupee.`}</div><label class="btn ${sheet?'':'bp'}" style="cursor:pointer;flex:none"><i class="ti ti-upload"></i> ${sheet?'Change file':'Choose Excel'}<input type="file" id="ro-file" accept=".xlsx,.xlsm,.xls" style="display:none" onchange="roFile(this)"></label></div>
+  ${off.length?`<div class="alert alert-warn" style="font-size:12.5px;margin-bottom:10px">${off.length} invoice${off.length>1?'s differ':' differs'} from the Excel by more than ₹1 and will not be changed: ${off.slice(0,6).map(o=>esc(o.i.invNo)+' ('+fmt(r2(o.i.total))+', Excel '+fmt(o.t)+')').join(', ')}${off.length>6?'…':''}</div>`:''}
+  ${L.length?`<div style="max-height:44vh;overflow:auto;border:1px solid #e2e8f0;border-radius:8px"><table class="ro-t"><thead><tr><th><input type="checkbox" id="ro-all" checked aria-label="Select all" onchange="document.querySelectorAll('.ro-c').forEach(c=>c.checked=this.checked);roSum()"></th><th>Invoice</th><th class="n">Now</th><th class="n">Corrected</th></tr></thead><tbody>${L.map((x,k)=>`<tr><td><input type="checkbox" class="ro-c" data-k="${k}" checked aria-label="${esc(x.no)}" onchange="roSum()"></td><td><b>${esc(x.no)}</b><div>${esc(x.cust)}${x.pay?' · payment entry too':''}${x.keep?' · keeps paise':''}</div></td><td class="n">${fmt(x.old)}</td><td class="n"><b>${fmt(x.R.total)}</b></td></tr>`).join('')}</tbody></table></div>
+  ${np?`<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:10px 0 0;line-height:1.45;cursor:pointer"><input type="checkbox" id="ro-pay" checked style="width:16px;height:16px;flex:none;margin-top:2px"><span>Also correct ${np} payment ${np>1?'entries':'entry'} saved for the old total, so that no few-paise balance is left</span></label>`:''}
+  `:`<div style="padding:14px;text-align:center;font-size:14px;color:#166534;background:#f0fdf4;border-radius:8px">No imported invoice needs a round-off correction.</div>`}
+  ${tiny.length||items?`<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:10px 0 0;line-height:1.45;cursor:pointer"><input type="checkbox" id="ro-gst" checked onchange="roSum()" style="width:16px;height:16px;flex:none;margin-top:2px"><span>Also show GST as 0% instead of 1e-8% in ${tiny.length} invoice${tiny.length===1?'':'s'}${items?' and '+items+' item'+(items===1?'':'s'):''}. Their heading then follows the 0% rule: Bill of Supply, or Invoice-cum-Bill of Supply when some lines have GST.${tiny.length?`<br><span style="color:#475569">${tiny.slice(0,20).map(esc).join(', ')}${tiny.length>20?'…':''}</span>`:''}</span></label>`:''}
+  ${L.length||tiny.length||items?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px"><span id="ro-sum" style="font-size:13px"></span><span style="display:flex;gap:8px"><button class="btn" onclick="loyClose()">Cancel</button><button class="btn bp" id="ro-go" onclick="roRun()"></button></span></div>`:''}`; roSum(); }
+const roSel=()=>[...document.querySelectorAll('.ro-c:checked')].map(c=>_ro.L[+c.dataset.k]);
+function roSum(){ const g=document.getElementById('ro-go'); if(!g) return; const S=roSel(), d=r2(S.reduce((a,x)=>a+x.R.total-x.old,0)); const z=!!(document.getElementById('ro-gst')||{}).checked, n=new Set([...S.map(x=>x.no),...(z?_ro.tiny:[])]).size; g.disabled=!n&&!(z&&_ro.items); g.textContent=n?'Correct '+n+' invoice'+(n===1?'':'s'):'Correct items'; document.getElementById('ro-sum').textContent='Change in total sales: '+(d<0?'−':d>0?'+':'')+fmt(Math.abs(d)); }
+async function roFile(inp){ const f=inp.files[0]; inp.value=''; if(!f||!needXLSX()) return;
+  try{ const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}), N=wb.SheetNames, sn=N.find(n=>/invoice\s*data/i.test(n))||N.find(n=>/invoice/i.test(n))||N[0], M=new Map();
+    for(const r of XLSX.utils.sheet_to_json(wb.Sheets[sn],{defval:'',raw:true})){ const no=nrm(pick(r,['invoiceno','invno','invoicenumber','invoice'])); if(!no) continue; if(!M.has(no)) M.set(no,{total:toNum(pick(r,['grandtotal','total','invoicetotal'])),flag:pick(r,['roundoff','roundedoff'])}); }
+    if(![...M.values()].some(x=>x.total>0)){ toast('This Excel has no Invoice No. and Grand Total columns','error'); return; }
+    _ro.sheet=M; _ro.file=f.name; await roList();
+  }catch(e){ console.error(e); toast('Could not read file: '+e.message,'error'); } }
+async function roRun(){ const S=roSel(), zero=!!(document.getElementById('ro-gst')||{}).checked; if(!S.length&&!zero) return; const g=document.getElementById('ro-go'), withPay=!!(document.getElementById('ro-pay')||{}).checked; g.disabled=true;
+  try{ let np=0, skip=0; const done=new Set(); await db.transaction('rw',[db.inv,db.payR,db.items,db.qt,db.so,db.dc],async()=>{ for(const x of S){ const i=await db.inv.get(x.id); if(!i||i.total!==x.raw){ skip++; continue; }   // changed meanwhile, e.g. by a sync
+      if(withPay&&x.pay){ const p=await db.payR.get(x.pay.id); if(p&&p.amount===x.pay.amount){ await db.payR.update(p.id,{amount:x.pay.to}); np++; } }
+      const u={sub:x.R.sub,taxAmt:x.R.tax,adj:x.R.adj,roundOff:x.R.roundOff,total:x.R.total,rndFrom:x.raw}; if(x.keep) u.rndOk=true;
+      if(i.status==='Partial'&&await getInvoicePaidAmount(i.id)>=x.R.total-0.005) u.status='Paid';
+      await db.inv.update(i.id,u); done.add(i.id); }
+      for(const id of _ro.keeps) await db.inv.update(id,{rndOk:true});
+      if(zero){ for(const t of ['inv','qt','so','dc']) for(const d of (await db[t].toArray()).filter(roTinyDoc)){ await db[t].update(d.id,{rows:d.rows.map(r=>roTiny(r.tax)?{...r,tax:'0'}:r)}); if(t==='inv') done.add(d.id); }
+        for(const it of (await db.items.toArray()).filter(i=>roTiny(i.taxRate))) await db.items.update(it.id,{taxRate:'0'}); } }); const n=done.size;
+    loyClose(); _ro=null; toast(n+' invoice'+(n===1?'':'s')+' corrected'+(np?' · '+np+' payment'+(np>1?'s':''):'')+(skip?' · '+skip+' skipped, changed by someone else':'')); render();
+  }catch(e){ console.error(e); toast('Nothing was saved: '+e.message,'error'); g.disabled=false; } }
+{ const st=document.createElement('style'); st.textContent='.ro-t{width:100%;border-collapse:collapse;font-size:13px}.ro-t th{position:sticky;top:0;background:#f1f5f9;text-align:left;padding:8px;font-size:12px}.ro-t td{padding:7px 8px;border-top:1px solid #e2e8f0;vertical-align:middle}.ro-t td div{font-size:12px;color:#475569}.ro-t .n{text-align:right;white-space:nowrap}.ro-t input{width:16px!important;height:16px!important;min-height:0!important;margin:0}.ro-t th:first-child,.ro-t td:first-child{width:32px}'; document.head.appendChild(st); }
 
 async function impRun(){
   const p=_imp&&_imp.plan; if(!p) return;
@@ -3682,7 +3740,7 @@ async function impRun(){
         x._paid=status==='Paid'?x.total:paid; x._status=status;
         return {customerId:c.id||null,custName:c.name||x.cname,custData:c.id?c:null,soId:null,invNo:x.no,date:x.date,dueDate:x.date,terms:'',notes:x.notes,
           rows:x.rows.map(r=>{const it=imap.get(nrm(r.desc)); return it?{...r,itemId:it.id}:r;}),
-          sub:x.sub,taxAmt:x.tax,total:x.total,status,gstMode:'excl',imported:true,...x.meta};
+          sub:x.sub,taxAmt:x.tax,adj:x.adj,roundOff:x.roundOff,total:x.total,...(Number.isInteger(r2(x.total))?{}:{rndOk:true}),status,gstMode:'excl',imported:true,...x.meta};
       });
       const keys=await db.inv.bulkAdd(recs,{allKeys:true});
       prog.textContent='Recording payments…';
@@ -5861,6 +5919,7 @@ async function listInv() {
     ${INV_STATUSES.map(s=>`<button onclick="bulkInvStatus('${s}')" style="padding:4px 10px;border:1px solid #e2e8f0;border-radius:5px;cursor:pointer;font-size:11px;background:#fff;font-weight:600;color:#1e293b">${s}</button>`).join('')}
     <span style="color:#cbd5e1;margin:0 4px">|</span>
     <button onclick="advOpen([...document.querySelectorAll('.inv-chk:checked')].map(e=>+e.dataset.id))" style="padding:4px 10px;border:1px solid #1d9e75;border-radius:5px;cursor:pointer;font-size:11px;background:#f0fdf9;font-weight:600;color:#0f766e">💰 Adjust advance (selected)</button>
+    ${roHas(inv)?`<button onclick="roOpen()" style="padding:4px 10px;border:1px solid #f59e0b;border-radius:5px;cursor:pointer;font-size:11px;background:#fffbeb;font-weight:600;color:#92400e">Correct round-off</button>`:''}
     <button onclick="bulkDeleteInv()" style="padding:4px 10px;border:1px solid #fca5a5;border-radius:5px;cursor:pointer;font-size:11px;background:#fff5f5;font-weight:600;color:#dc2626">🗑 Delete</button>
     <span style="color:#cbd5e1;margin:0 4px">|</span>
     <span style="font-size:12px;color:#64748b;font-weight:600">Print:</span>
@@ -10440,6 +10499,60 @@ function gstNoteSheets(nl){ const S=(o,l)=>{ const s=splitTax(l.inter,-l.tx); o[
   return {'CDNR':groupSum(nl.filter(l=>l.gstin),l=>l.inv.id+'|'+l.rate,l=>({'GSTIN/UIN of Recipient':l.gstin,'Receiver Name':l.c.name||l.inv.custName||'',...B(l)}),S).map(rr),'CDNUR':groupSum(nl.filter(gstNoteBig),l=>l.inv.id+'|'+l.rate,l=>({'UR Type':'B2CL',...B(l)}),S).map(rr)}; }
 
 { const st=document.createElement('style'); st.textContent=`@media(min-width:769px){#cnt .lt:has(.inv-chk,.bill-chk) td.lt-actions{flex-wrap:wrap;min-width:290px;max-width:400px}#cnt .lt:has(.inv-chk,.bill-chk) td>select{min-width:88px}}#inv-more{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:14px;font-size:12.5px;color:#475569}#inv-more:empty{display:none}#inv-more .btn{min-height:40px;padding:0 18px}.nt-n{font-size:13px;color:#475569;margin:0 0 12px}.nt-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 8px;font-size:14px}.nt-r{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fff}.nt-t{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}.nt-t b{font-size:14px;overflow-wrap:anywhere}.nt-t small,.nt-c small{display:block;width:100%;font-size:12px;color:#64748b}.nt-t select{flex:1;min-width:0}.nt-i{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-top:8px}.nt-i label{font-size:12px;color:#475569;min-width:0}.nt-i input{width:100%;margin-top:3px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;min-height:40px}.nt-a{min-width:86px;text-align:right;font-weight:700;padding-bottom:10px}.nt-c{display:flex;gap:10px;align-items:center;margin:12px 0;font-size:13.5px}.nt-c input,.nt-b input{width:18px;height:18px;margin:0;flex:0 0 auto;accent-color:#1d9e75}.nt-s{border-top:1px solid var(--border);padding-top:10px;margin:12px 0;font-size:13.5px}.nt-s>div:not(.nt-b){display:flex;justify-content:space-between;gap:12px;padding:3px 0}.nt-s .t{font-size:17px;border-top:1px solid var(--border);margin-top:4px;padding-top:7px!important}.nt-b{background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:10px 12px;margin-top:8px}.nt-b label{display:flex;gap:9px;align-items:center;padding:7px 0}.nt-b select{padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;min-height:40px}`; document.head.appendChild(st); }
+
+/* ── Desktop: the search / filter bar and the column headings stay in view while a list scrolls. Phones keep their own layout. ── */
+{ const MQ=matchMedia('(min-width:761px)'); let t=0, RO=null;
+  const st=document.createElement('style'); st.textContent=`@media(min-width:761px){.fz-o{overflow:clip!important}.fz-box{overflow:auto!important}.fz-bar{position:sticky!important;z-index:7;box-shadow:0 0 0 10px var(--bg)}.fz-t>thead>tr>th{position:sticky!important;top:var(--fz,0)!important;z-index:4;box-shadow:inset 0 -1px 0 var(--border)}}@media print{.fz-bar,.fz-t>thead>tr>th{position:static!important}}`; document.head.appendChild(st);
+  const clear=C=>{ C.querySelectorAll('.fz-o').forEach(e=>e.classList.remove('fz-o')); C.querySelectorAll('.fz-bar').forEach(e=>{ e.classList.remove('fz-bar'); e.style.top=''; }); C.querySelectorAll('.fz-box').forEach(e=>{ e.classList.remove('fz-box'); e.style.maxHeight=''; }); C.querySelectorAll('.fz-t').forEach(e=>{ e.classList.remove('fz-t'); e.style.removeProperty('--fz'); }); };
+  function apply(){ t=0; const C=document.getElementById('cnt'); if(!C) return; if(RO) RO.disconnect(); clear(C); if(!MQ.matches||cur.mode==='form'||cur.page==='settings') return;
+    const pad=parseFloat(getComputedStyle(C).paddingTop)||0, bars=new Set();
+    for(const T of C.querySelectorAll('table')){ if(!T.tHead||T.tHead.rows.length!==1||T.classList.contains('itbl')||!T.tBodies[0]||T.tBodies[0].rows.length<6||!T.offsetWidth||T.parentElement.closest('table')) continue;
+      let own=false; const O=[]; for(let e=T.parentElement;e&&e!==C;e=e.parentElement){ const s=getComputedStyle(e); if(s.overflowY==='visible'&&s.overflowX==='visible') continue;
+        if(s.maxHeight!=='none'||e.scrollHeight>e.clientHeight+2){ own=true; break; }
+        if(e.scrollWidth>e.clientWidth+1&&s.overflowX!=='hidden'){ own=true; e.classList.add('fz-box'); e.style.maxHeight=Math.max(260,C.clientHeight-120)+'px'; T.classList.add('fz-t'); break; } O.push(e); }   // wider than the page: scrolls in its own box, headings fixed inside it
+     
+      if(own) continue; O.forEach(e=>e.classList.add('fz-o'));
+      let bar=null; for(let e=T;e&&e!==C&&!bar;e=e.parentElement){ for(let p=e.previousElementSibling;p;p=p.previousElementSibling){ if(p.matches('table,.lt-wrap')||p.querySelector('table')) break; if(p.offsetHeight&&p.offsetHeight<=Math.min(190,C.clientHeight*.34)&&p.querySelector('input:not([type=hidden]),select')){ bar=p; break; } } }
+      let top=-pad; if(bar){ bar.classList.add('fz-bar'); bar.style.top=-pad+'px'; bars.add(bar); top+=bar.offsetHeight+10; }
+      T.classList.add('fz-t'); T.style.setProperty('--fz',top+'px'); const th=T.tHead.rows[0].cells; for(const h of th) if(/^(transparent|rgba\(0, 0, 0, 0\))$/.test(getComputedStyle(h).backgroundColor)){ const g=getComputedStyle(T.tHead.rows[0]).backgroundColor; h.style.background=/^rgba\(0, 0, 0, 0\)$/.test(g)?'#fff':g; } }
+    if(RO) bars.forEach(b=>RO.observe(b)); }
+  const soon=()=>{ if(!t) t=setTimeout(apply,60); };
+  const start=()=>{ let hs=''; RO=new ResizeObserver(L=>{ const s=L.map(x=>x.target.offsetHeight).join(); if(hs!==s){ hs=s; soon(); } }); new MutationObserver(soon).observe(document.getElementById('cnt')||document.body,{childList:true,subtree:true}); addEventListener('resize',soon); MQ.addEventListener('change',soon); soon(); };
+  if(document.readyState==='loading') addEventListener('DOMContentLoaded',start); else start(); }
+
+/* ── Documents on a computer: the page scrolls, the buttons stay on top, and "View" shows the whole page or 100%. Screen only: never the print or the PDF.
+   A document of two or more pages shows as separate sheets. The PDF maker draws them (vpMakePdf with VpSvg in place of jsPDF), so they break where the PDF breaks. ── */
+{ const MQ=matchMedia('(min-width:761px)'), z=document.createElement('style'), st=document.createElement('style'); let t=0, last=null, P=null, run=0;
+  st.textContent='#printArea{outline:none!important}@media screen and (min-width:761px){#printArea{height:100vh;height:100dvh;overflow:auto;outline:none}#printArea>div>.no-print:first-child{position:sticky;top:0;z-index:20;background:#fff}}#dv-pages{display:none}@media screen and (min-width:761px){#printArea.dv-on #paperHost{display:none}#printArea.dv-on #dv-pages{display:flex;flex-direction:column;align-items:center;gap:20px;background:#cbd5e1;padding:14px 0}#dv-pages svg{background:#fff;box-shadow:0 2px 10px rgba(15,23,42,.35);flex:none;display:block}#dv-pages text{white-space:pre;font-kerning:none;font-variant-ligatures:none}}@media(max-width:760px){.dv-l{display:none!important}}'; document.head.append(st,z);
+  /* stands in for jsPDF and keeps each page as an SVG, in mm */
+  const x=v=>String(v).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'), n=v=>+(+v).toFixed(3), rgb=(a,b,c)=>`rgb(${a},${b},${c})`;
+  class VpSvg{ constructor(o){ const a=o.format==='a5'?[148,210]:[210,297]; if(o.orientation==='landscape') a.reverse(); [this.w,this.h]=a; this.pg=[[]]; this.fi=this.st=this.tx='#000'; this.lw=.2; this.da=[]; this.cs=0; this.fs=10; }
+    add(h){ this.pg[this.pg.length-1].push(h); } addPage(){ this.pg.push([]); } addFileToVFS(){} addFont(){} setProperties(){}
+    setFont(f,b){ this.b=b==='bold'; } setFontSize(v){ this.fs=v*25.4/72; } setTextColor(...c){ this.tx=rgb(...c); } setFillColor(...c){ this.fi=rgb(...c); } setDrawColor(...c){ this.st=rgb(...c); } setLineWidth(v){ this.lw=v; } setLineDashPattern(a){ this.da=a; } setCharSpace(v){ this.cs=v; }
+    pen(){ return `stroke="${this.st}" stroke-width="${n(this.lw)}"${this.da.length?` stroke-dasharray="${this.da.join(' ')}"`:''}`; }
+    text(s,X,Y,o){ this.add(`<text x="${n(X)}" y="${n(Y)}" font-family="VPSans" font-size="${n(this.fs)}" font-weight="${this.b?700:400}" fill="${this.tx}"${o&&o.align==='right'?' text-anchor="end"':''}${this.cs?` letter-spacing="${n(this.cs)}"`:''}>${x(s)}</text>`); }
+    addImage(u,f,X,Y,w,h){ this.add(`<image href="${x(u)}" x="${n(X)}" y="${n(Y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="none"/>`); }
+    roundedRect(X,Y,w,h,a,b,m){ this.add(`<rect x="${n(X)}" y="${n(Y)}" width="${n(w)}" height="${n(h)}" rx="${n(a)}" ry="${n(b)}" ${m==='F'?`fill="${this.fi}"`:`fill="none" ${this.pen()}`}/>`); } rect(X,Y,w,h,m){ this.roundedRect(X,Y,w,h,0,0,m); }
+    line(a,b,c,d){ this.add(`<line x1="${n(a)}" y1="${n(b)}" x2="${n(c)}" y2="${n(d)}" ${this.pen()}/>`); } output(){ return this; } }
+  let font=null; const loadFont=()=>font||(font=Promise.all([[VP_FONT_R,'100 550'],[VP_FONT_B,'551 1000']].map(async([b,w])=>{ const f=new FontFace('VPSans',`url(data:font/ttf;base64,${b})`,{weight:w}); document.fonts.add(await f.load()); })).catch(e=>{ font=null; throw e; }));
+  /* P: the document on screen. svg is empty when it has one page, or when it can't be drawn: then it shows in one piece as before */
+  async function pages(){ const html=window._paperHtml, m=window._paper||'A4', ref=JSON.stringify(window._paperRef||null), tpl=tplGet(); if(P&&P.html===html&&P.m===m&&P.tpl===tpl&&P.ref===ref) return;
+    const me=++run, N={html,m,tpl,ref,svg:''}; P=N; const parts=psParts(); if(!html||(parts&&parts.length>60)) return;
+    try{ const d=await vpMakePdf(html,{paper:m,css:vpAppCss(),name:'',ref:window._paperRef||null,parts,J:VpSvg}); if(me!==run||d.pg.length<2) return; await loadFont(); if(me!==run) return;
+      N.w=d.w; N.h=d.h; N.svg=d.pg.map((g,i)=>`<svg role="img" aria-label="Page ${i+1} of ${d.pg.length}" viewBox="0 0 ${d.w} ${d.h}">${g.join('')}</svg>`).join(''); soon(); }catch(e){ console.warn('pages on screen',e); } }
+  const get=()=>{ try{ return localStorage.getItem('sb_docview')||'fit'; }catch(e){ return 'fit'; } };
+  function apply(){ t=0; const A=document.getElementById('printArea'), h=document.getElementById('paperHost'); z.textContent=''; if(!h||!MQ.matches||A.style.display!=='block'||window._bothMode){ A&&A.classList.remove('dv-on'); return; }
+    pages(); const on=!!(P&&P.svg); A.classList.toggle('dv-on',on); let q=document.getElementById('dv-pages'); if(on&&(!q||q._p!==P)){ q?.remove(); q=document.createElement('div'); q.id='dv-pages'; q.className='no-print'; q._p=P; q.innerHTML=P.svg; h.after(q); }else if(!on) q?.remove();
+    const bar=A.querySelector('.no-print'); let l=bar.querySelector('.dv-l'); if(!l){ l=document.createElement('label'); l.className='dv-l'; l.style.cssText='display:flex;align-items:center;gap:6px;font-size:13px;color:#334155;margin-left:8px'; l.innerHTML='View: <select id="dv-s" style="width:auto">'+[['fit','Full page'],['1','100%'],['1.25','125%'],['1.5','150%']].map(([v,n])=>`<option value="${v}">${n}</option>`).join('')+'</select>'; l.firstElementChild.onchange=e=>{ try{ localStorage.setItem('sb_docview',e.target.value); }catch(x){} apply(); A.scrollTop=0; }; const s=[...bar.children].find(c=>c.tagName==='SPAN'&&c.style.marginLeft==='auto'); bar.insertBefore(l,s||bar.lastElementChild); }
+    const m=get(); l.firstElementChild.value=m; let k=+m||1; if(on){ const px=96/25.4; if(m==='fit') k=Math.max(.45,Math.min(1,(A.clientHeight-(q.getBoundingClientRect().top-A.getBoundingClientRect().top+A.scrollTop)-28)/(P.h*px))); z.textContent=`@media screen and (min-width:761px){#dv-pages svg{width:${(P.w*px*k).toFixed(1)}px;height:${(P.h*px*k).toFixed(1)}px}#dv-pages{width:max-content;min-width:100%;box-sizing:border-box}}`; return; }
+    if(m==='fit'){ const d=h.querySelector('.print-doc')||h.firstElementChild||h, w=d.offsetWidth, full=h.scrollHeight, page=w>400?Math.min(full,Math.max(w*1.45,1)):full, room=A.clientHeight-(h.getBoundingClientRect().top-A.getBoundingClientRect().top+A.scrollTop)-10; k=Math.max(.45,Math.min(1,room/page)); }
+    const put=()=>{ z.textContent=k===1?'':`@media screen and (min-width:761px){#paperHost{zoom:${k.toFixed(3)}}}`; }; put();
+    /* text does not shrink exactly evenly, so a one-page document is measured again */
+    if(m==='fit'&&k<1) for(let i=0;i<3;i++){ const d=h.querySelector('.print-doc')||h.firstElementChild||h; if(d.offsetWidth>400&&h.scrollHeight>d.offsetWidth*1.75) break; const over=A.scrollHeight-A.clientHeight; if(over<=0||k<=.45) break; k=Math.max(.45,k*(1-(over+3)/h.getBoundingClientRect().height)); put(); } }
+  const soon=()=>{ if(!t) t=setTimeout(apply,40); };
+  const start=()=>{ const A=document.getElementById('printArea'); A.tabIndex=-1; new MutationObserver(()=>{ const c=A.firstElementChild; if(c!==last){ last=c; if(c){ A.scrollTop=0; if(MQ.matches) setTimeout(()=>{ if(A.style.display==='block'&&!A.contains(document.activeElement)) A.focus({preventScroll:true}); },60); } } soon(); }).observe(A,{childList:true,subtree:true,attributes:true,attributeFilter:['style']}); A.addEventListener('load',soon,true); A.addEventListener('change',soon); addEventListener('resize',soon); };
+  if(document.readyState==='loading') addEventListener('DOMContentLoaded',start); else start(); }
+
 </script>
 </body>
 </html>
